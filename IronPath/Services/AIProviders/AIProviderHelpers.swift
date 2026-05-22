@@ -40,6 +40,12 @@ enum AIProviderHelpers {
         )
     }
 
+    private static func workoutsMostRecentFirst(_ workouts: [Workout]) -> [Workout] {
+        workouts.sorted {
+            ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt)
+        }
+    }
+
     // MARK: - Available Exercises
 
     /// Get available exercises filtered by equipment and muscle groups, formatted for AI prompt
@@ -115,7 +121,7 @@ enum AIProviderHelpers {
     private static func getExerciseHistory(exerciseName: String, from workouts: [Workout]) -> String {
         var history: [String] = []
 
-        for workout in workouts.prefix(5) {
+        for workout in workoutsMostRecentFirst(workouts).prefix(5) {
             for exercise in workout.exercises where exercise.exercise.name.lowercased() == exerciseName.lowercased() {
                 let completedSets = exercise.sets.filter { $0.completedAt != nil }
                 if let lastSet = completedSets.last, let weight = lastSet.weight {

@@ -193,7 +193,7 @@ class WorkoutDataManager {
 
             for exercise in workout.exercises {
                 for set in exercise.sets {
-                    let completed = set.completedAt != nil ? "Yes" : "No"
+                    let completed = set.isCompleted ? "Yes" : "No"
                     let setType = set.setType.rawValue
 
                     // Handle timed sets differently

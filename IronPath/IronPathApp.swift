@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct IronPathApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appState = AppState()
     @State private var dependencyContainer = DependencyContainer.shared
     @State private var cloudSync = CloudSyncManager.shared
@@ -16,6 +17,11 @@ struct IronPathApp: App {
                     // Show restoration banner if data was restored from iCloud
                     if cloudSync.restoredWorkoutsCount > 0 && cloudSync.hasCompletedInitialSync {
                         DataRestorationBanner(count: cloudSync.restoredWorkoutsCount)
+                    }
+                }
+                .onChange(of: scenePhase) { _, newPhase in
+                    if newPhase == .inactive || newPhase == .background {
+                        ActiveWorkoutManager.shared.forceSave()
                     }
                 }
         }

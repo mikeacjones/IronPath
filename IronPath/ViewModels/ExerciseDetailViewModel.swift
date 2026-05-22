@@ -6,7 +6,6 @@ import SwiftUI
 /// ViewModel for managing exercise detail sheet state and business logic
 /// Handles exercise history, set manipulation, and settings access
 @Observable
-@MainActor
 final class ExerciseDetailViewModel {
 
     // MARK: - State
@@ -26,38 +25,38 @@ final class ExerciseDetailViewModel {
     // MARK: - Configuration
 
     /// When true, rest timers and live workout features are enabled
-    let isLiveWorkout: Bool
+    @ObservationIgnored let isLiveWorkout: Bool
 
     /// When true, this is editing a pending (not started) workout
-    let isPendingWorkout: Bool
+    @ObservationIgnored let isPendingWorkout: Bool
 
     /// Override for showing YouTube videos (nil = use app settings)
-    let showVideosOverride: Bool?
+    @ObservationIgnored let showVideosOverride: Bool?
 
     /// Override for showing form tips (nil = use app settings)
-    let showFormTipsOverride: Bool?
+    @ObservationIgnored let showFormTipsOverride: Bool?
 
     /// Group information if exercise is part of a superset/circuit
-    let groupInfo: ExerciseGroupInfo?
+    @ObservationIgnored let groupInfo: ExerciseGroupInfo?
 
     /// Next exercise in the group (for navigation)
-    let nextExerciseInGroup: WorkoutExercise?
+    @ObservationIgnored let nextExerciseInGroup: WorkoutExercise?
 
     // MARK: - Dependencies
 
-    private let workoutDataManager: WorkoutDataManaging
-    private let appSettings: AppSettingsProviding
+    @ObservationIgnored private let workoutDataManager: WorkoutDataManaging
+    @ObservationIgnored private let appSettings: AppSettingsProviding
 
     // MARK: - Callbacks
 
     /// Called when exercise is updated (with dismissal)
-    var onUpdate: ((WorkoutExercise) -> Void)?
+    @ObservationIgnored var onUpdate: ((WorkoutExercise) -> Void)?
 
     /// Called when exercise is updated without dismissing (for superset navigation)
-    var onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)?
+    @ObservationIgnored var onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)?
 
     /// Called to navigate to next exercise in group
-    var onNavigateToNextInGroup: (() -> Void)?
+    @ObservationIgnored var onNavigateToNextInGroup: (() -> Void)?
 
     // MARK: - Computed Properties
 
@@ -67,16 +66,20 @@ final class ExerciseDetailViewModel {
     }
 
     /// Whether to show YouTube videos
+    @MainActor
     var shouldShowVideos: Bool {
         showVideosOverride ?? appSettings.showYouTubeVideos
     }
 
     /// Whether to show form tips
+    @MainActor
     var shouldShowFormTips: Bool {
         showFormTipsOverride ?? appSettings.showFormTips
     }
 
     /// Historical sessions for this exercise (most recent first, up to 5)
+    @ObservationIgnored
+    @MainActor
     var exerciseHistory: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] {
         let history = workoutDataManager.getWorkoutHistory()
         var sessions: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] = []
@@ -108,6 +111,7 @@ final class ExerciseDetailViewModel {
 
     // MARK: - Initialization
 
+    @MainActor
     init(
         exercise: WorkoutExercise,
         isLiveWorkout: Bool = true,
@@ -130,6 +134,9 @@ final class ExerciseDetailViewModel {
         self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
         self.appSettings = appSettings ?? AppSettings.shared
     }
+
+    // Avoid executor-based teardown for this observed view model.
+    nonisolated deinit {}
 
     // MARK: - Set Manipulation
 

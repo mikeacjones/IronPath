@@ -128,6 +128,35 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return unit == .kilograms ? defaultConfigKg : defaultConfig
     }
 
+    /// Return a copy with all stored weight values converted to another unit.
+    func converted(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> CableMachineConfig {
+        guard sourceUnit != targetUnit else { return self }
+
+        var converted = self
+        converted.plateTiers = plateTiers.map { tier in
+            var convertedTier = tier
+            convertedTier.plateWeight = Self.roundEquipmentWeight(
+                WeightUnit.convert(tier.plateWeight, from: sourceUnit, to: targetUnit),
+                unit: targetUnit
+            )
+            return convertedTier
+        }
+        converted.freeWeights = freeWeights.map { freeWeight in
+            var convertedFreeWeight = freeWeight
+            convertedFreeWeight.weight = Self.roundEquipmentWeight(
+                WeightUnit.convert(freeWeight.weight, from: sourceUnit, to: targetUnit),
+                unit: targetUnit
+            )
+            return convertedFreeWeight
+        }
+        return converted
+    }
+
+    private static func roundEquipmentWeight(_ weight: Double, unit: WeightUnit) -> Double {
+        let increment = unit == .kilograms ? 1.25 : 2.5
+        return (weight / increment).rounded() * increment
+    }
+
     /// Example: Lat pulldown with 6x9lb then 12.5lb plates
     static var latPulldownExample: CableMachineConfig {
         CableMachineConfig(

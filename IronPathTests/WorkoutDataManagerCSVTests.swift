@@ -61,4 +61,33 @@ final class WorkoutDataManagerCSVTests: XCTestCase {
         XCTAssertTrue(csv.contains("Weight Unit,Completed"))
         XCTAssertTrue(csv.contains(",12.5,N/A,N/A,kg,Yes"))
     }
+
+    func testExportHistoryAsCSV_UsesCompletionStateNotTimestampOnly() {
+        let workout = Workout(
+            name: "Planned Edit",
+            exercises: [
+                WorkoutExercise(
+                    exercise: TestData.benchPress,
+                    sets: [
+                        ExerciseSet(
+                            setNumber: 1,
+                            targetReps: 8,
+                            actualReps: nil,
+                            weight: 135,
+                            completedAt: Date(timeIntervalSince1970: 1_700_200_000)
+                        )
+                    ],
+                    orderIndex: 0
+                )
+            ],
+            completedAt: Date(timeIntervalSince1970: 1_700_200_000),
+            weightUnit: .pounds
+        )
+
+        CloudSyncManager.shared.saveWorkoutHistory([workout])
+
+        let csv = WorkoutDataManager.shared.exportHistoryAsCSV()
+
+        XCTAssertTrue(csv.contains(",135,N/A,N/A,lbs,No"))
+    }
 }

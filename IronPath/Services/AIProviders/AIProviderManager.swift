@@ -103,16 +103,27 @@ final class AIProviderManager {
     /// Save API key for a provider
     func saveAPIKey(_ key: String, for providerType: AIProviderType) {
         let storageKey = apiKeyStorageKey(for: providerType)
-        CloudSyncManager.shared.saveValue(key, forKey: storageKey)
+        KeychainStore.save(key, forKey: storageKey)
+        removeLegacyAPIKey(forKey: storageKey)
     }
 
     /// Get API key for a provider
     func getAPIKey(for providerType: AIProviderType) -> String? {
         let storageKey = apiKeyStorageKey(for: providerType)
 
-        // Try cloud/local storage first
-        if let key = CloudSyncManager.shared.loadValue(forKey: storageKey), !key.isEmpty {
+        if let key = KeychainStore.load(forKey: storageKey) {
             return key
+        }
+
+        if let legacyKey = legacyAPIKey(forKey: storageKey) {
+            KeychainStore.save(legacyKey, forKey: storageKey)
+            removeLegacyAPIKey(forKey: storageKey)
+            return legacyKey
+        }
+
+        if providerType == .anthropic, let legacyKey = CloudSyncManager.shared.loadAPIKey() {
+            KeychainStore.save(legacyKey, forKey: storageKey)
+            return legacyKey
         }
 
         // Fallback to environment variable
@@ -132,7 +143,8 @@ final class AIProviderManager {
     /// Clear API key for a provider
     func clearAPIKey(for providerType: AIProviderType) {
         let storageKey = apiKeyStorageKey(for: providerType)
-        CloudSyncManager.shared.saveValue("", forKey: storageKey)
+        KeychainStore.delete(forKey: storageKey)
+        removeLegacyAPIKey(forKey: storageKey)
     }
 
     private func apiKeyStorageKey(for providerType: AIProviderType) -> String {
@@ -149,6 +161,27 @@ final class AIProviderManager {
         }
     }
 
+    private func legacyAPIKey(forKey key: String) -> String? {
+        if let value = NSUbiquitousKeyValueStore.default.string(forKey: key), !value.isEmpty {
+            return value
+        }
+
+        if let value = UserDefaults.standard.string(forKey: key), !value.isEmpty {
+            return value
+        }
+
+        return nil
+    }
+
+    private func removeLegacyAPIKey(forKey key: String) {
+        NSUbiquitousKeyValueStore.default.removeObject(forKey: key)
+        if key == Keys.anthropicAPIKey {
+            NSUbiquitousKeyValueStore.default.removeObject(forKey: "cloud_api_key")
+        }
+        NSUbiquitousKeyValueStore.default.synchronize()
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
     // MARK: - Model Selection
 
     /// Select a model (validates it belongs to current provider)
@@ -160,28 +193,5 @@ final class AIProviderManager {
     /// Get the model ID for API calls
     var currentModelId: String {
         selectedModel?.id ?? currentProvider.availableModels.first?.id ?? ""
-    }
-}
-
-// MARK: - CloudSyncManager Extension for Generic Key-Value Storage
-
-extension CloudSyncManager {
-    func saveValue(_ value: String, forKey key: String) {
-        // Use the existing iCloud KV store mechanism
-        NSUbiquitousKeyValueStore.default.set(value, forKey: key)
-        NSUbiquitousKeyValueStore.default.synchronize()
-
-        // Also save locally as fallback
-        UserDefaults.standard.set(value, forKey: key)
-    }
-
-    func loadValue(forKey key: String) -> String? {
-        // Try iCloud first
-        if let value = NSUbiquitousKeyValueStore.default.string(forKey: key), !value.isEmpty {
-            return value
-        }
-
-        // Fallback to local
-        return UserDefaults.standard.string(forKey: key)
     }
 }

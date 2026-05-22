@@ -8,14 +8,14 @@ class APIKeyManager {
 
     private init() {}
 
-    /// Save the API key securely (syncs to iCloud)
+    /// Save the API key securely on this device.
     func saveAPIKey(_ key: String) {
         CloudSyncManager.shared.saveAPIKey(key)
     }
 
     /// Retrieve the stored API key
     func getAPIKey() -> String? {
-        // First try iCloud/local storage
+        // First try secure local storage, with legacy migration handled by CloudSyncManager.
         if let storedKey = CloudSyncManager.shared.loadAPIKey(), !storedKey.isEmpty {
             return storedKey
         }
@@ -35,7 +35,10 @@ class APIKeyManager {
 
     /// Clear the stored API key
     func clearAPIKey() {
+        KeychainStore.delete(forKey: apiKeyKey)
         UserDefaults.standard.removeObject(forKey: apiKeyKey)
-        // Note: We don't clear from iCloud to preserve across devices
+        NSUbiquitousKeyValueStore.default.removeObject(forKey: apiKeyKey)
+        NSUbiquitousKeyValueStore.default.removeObject(forKey: "cloud_api_key")
+        NSUbiquitousKeyValueStore.default.synchronize()
     }
 }

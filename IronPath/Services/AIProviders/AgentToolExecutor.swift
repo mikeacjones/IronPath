@@ -16,6 +16,42 @@ class AgentToolExecutor {
         self.weightUnit = weightUnit
     }
 
+    // MARK: - Helpers
+
+    private func workoutsMostRecentFirst(_ workouts: [Workout]) -> [Workout] {
+        workouts.sorted {
+            ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt)
+        }
+    }
+
+    private var knownExercises: [Exercise] {
+        ExerciseDatabase.shared.exercises + CustomExerciseStore.shared.exercises
+    }
+
+    private func resolveExercise(named name: String) -> Exercise {
+        let normalizedName = name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let exactMatch = knownExercises.first(where: {
+            $0.name.lowercased() == normalizedName ||
+            $0.alternateNames.contains { $0.lowercased() == normalizedName }
+        }) {
+            return exactMatch
+        }
+
+        if let fuzzyMatch = knownExercises.first(where: {
+            let exerciseName = $0.name.lowercased()
+            return exerciseName.contains(normalizedName) || normalizedName.contains(exerciseName)
+        }) {
+            return fuzzyMatch
+        }
+
+        return AIProviderHelpers.findOrCreateExercise(
+            name: name,
+            primaryMuscleGroups: [],
+            equipment: .bodyweightOnly
+        )
+    }
+
     // MARK: - Main Execution
 
     /// Execute a tool call and return the result
@@ -167,7 +203,7 @@ class AgentToolExecutor {
         }
 
         // Filter exercises
-        var exercises = ExerciseDatabase.shared.exercises.filter { exercise in
+        var exercises = knownExercises.filter { exercise in
             // Equipment check
             guard availableEquipment.contains(exercise.equipment) else { return false }
 
@@ -245,7 +281,7 @@ class AgentToolExecutor {
 
         var recentSessions: [[String: Any]] = []
 
-        for workout in workoutHistory.prefix(10) {
+        for workout in workoutsMostRecentFirst(workoutHistory).prefix(10) {
             let workoutUnit = workout.weightUnit
 
             for exercise in workout.exercises {
@@ -300,7 +336,8 @@ class AgentToolExecutor {
         let limit = call.input["limit"] as? Int ?? 5
         let workoutHistory = WorkoutDataManager.shared.getWorkoutHistory()
 
-        let workoutData = workoutHistory.prefix(limit).map { workout -> [String: Any] in
+        let recentWorkouts = workoutsMostRecentFirst(workoutHistory)
+        let workoutData = recentWorkouts.prefix(limit).map { workout -> [String: Any] in
             let muscleGroups = Set(workout.exercises.flatMap { $0.exercise.primaryMuscleGroups })
             return [
                 "name": workout.name,
@@ -318,8 +355,8 @@ class AgentToolExecutor {
             return Calendar.current.isDate(completed, equalTo: Date(), toGranularity: .weekOfYear)
         }
 
-        let lastDeload = workoutHistory.first { $0.isDeload }
-        let workoutsSinceDeload = workoutHistory.prefix { !$0.isDeload }.count
+        let lastDeload = recentWorkouts.first { $0.isDeload }
+        let workoutsSinceDeload = recentWorkouts.prefix { !$0.isDeload }.count
 
         let content: [String: Any] = [
             "workouts": Array(workoutData),
@@ -390,12 +427,7 @@ class AgentToolExecutor {
 
         let notes = call.input["notes"] as? String ?? ""
 
-        // Find exercise in database
-        let exercise = AIProviderHelpers.findOrCreateExercise(
-            name: name,
-            primaryMuscleGroups: [],
-            equipment: .bodyweightOnly
-        )
+        let exercise = resolveExercise(named: name)
 
         // Parse reps
         let targetReps = Int(reps.components(separatedBy: "-").first ?? "10") ?? 10

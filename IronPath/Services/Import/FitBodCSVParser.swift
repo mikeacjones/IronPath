@@ -83,6 +83,12 @@ final class FitBodCSVImporter: WorkoutImporter {
         }
     }()
 
+    private let importCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        return calendar
+    }()
+
     // MARK: - WorkoutImporter Implementation
 
     /// Parse CSV data into ParsedWorkout objects
@@ -223,12 +229,19 @@ final class FitBodCSVImporter: WorkoutImporter {
     }
 
     private func groupIntoWorkouts(_ rows: [ParsedRow]) -> [ParsedWorkout] {
-        // Group rows by date (ignoring time)
-        let calendar = Calendar.current
+        // Group rows by source date (ignoring time). FitBod exports UTC values,
+        // so keep grouping in UTC instead of shifting workouts to the local day.
         var workoutsByDate: [Date: [ParsedRow]] = [:]
 
         for row in rows {
-            let dateOnly = calendar.startOfDay(for: row.date)
+            let components = importCalendar.dateComponents([.year, .month, .day], from: row.date)
+            let dateOnly = importCalendar.date(from: DateComponents(
+                timeZone: importCalendar.timeZone,
+                year: components.year,
+                month: components.month,
+                day: components.day,
+                hour: 12
+            )) ?? importCalendar.startOfDay(for: row.date)
             workoutsByDate[dateOnly, default: []].append(row)
         }
 
@@ -248,6 +261,7 @@ final class FitBodCSVImporter: WorkoutImporter {
             // Generate workout name from date
             let formatter = DateFormatter()
             formatter.dateFormat = "MMM d, yyyy"
+            formatter.timeZone = importCalendar.timeZone
             let workoutName = "Workout - " + formatter.string(from: date)
 
             return ParsedWorkout(

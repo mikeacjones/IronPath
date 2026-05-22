@@ -476,42 +476,40 @@ final class CloudSyncManager {
         }
     }
 
-    // MARK: - API Key (KV Store with obfuscation)
+    // MARK: - API Key
 
     func saveAPIKey(_ key: String) {
-        // Always save locally
-        UserDefaults.standard.set(key, forKey: "anthropic_api_key")
-
-        // Sync to iCloud if available
-        if isICloudAvailable {
-            let obfuscated = Data(key.utf8).base64EncodedString()
-            kvStore.set(obfuscated, forKey: KVKeys.apiKey)
-            kvStore.synchronize()
-        }
+        KeychainStore.save(key, forKey: "anthropic_api_key")
+        removeLegacyAPIKeyValues()
     }
 
     func loadAPIKey() -> String? {
-        // Try iCloud first if available
+        if let key = KeychainStore.load(forKey: "anthropic_api_key") {
+            return key
+        }
+
+        if let key = UserDefaults.standard.string(forKey: "anthropic_api_key"), !key.isEmpty {
+            KeychainStore.save(key, forKey: "anthropic_api_key")
+            removeLegacyAPIKeyValues()
+            return key
+        }
+
         if isICloudAvailable,
            let obfuscated = kvStore.string(forKey: KVKeys.apiKey),
            let data = Data(base64Encoded: obfuscated),
            let key = String(data: data, encoding: .utf8), !key.isEmpty {
-            UserDefaults.standard.set(key, forKey: "anthropic_api_key")
-            return key
-        }
-
-        // Fallback to local
-        if let key = UserDefaults.standard.string(forKey: "anthropic_api_key"), !key.isEmpty {
-            // Sync to iCloud if available
-            if isICloudAvailable {
-                let obfuscated = Data(key.utf8).base64EncodedString()
-                kvStore.set(obfuscated, forKey: KVKeys.apiKey)
-                kvStore.synchronize()
-            }
+            KeychainStore.save(key, forKey: "anthropic_api_key")
+            removeLegacyAPIKeyValues()
             return key
         }
 
         return nil
+    }
+
+    private func removeLegacyAPIKeyValues() {
+        UserDefaults.standard.removeObject(forKey: "anthropic_api_key")
+        kvStore.removeObject(forKey: KVKeys.apiKey)
+        kvStore.synchronize()
     }
 
     // MARK: - Force Sync
@@ -539,7 +537,10 @@ final class CloudSyncManager {
         defaults.removeObject(forKey: "gym_settings_updated")
         defaults.removeObject(forKey: "activeGymProfileId")
         defaults.removeObject(forKey: "anthropic_api_key")
+        defaults.removeObject(forKey: "openai_api_key")
         defaults.removeObject(forKey: "exercisePreferences")
+        KeychainStore.delete(forKey: "anthropic_api_key")
+        KeychainStore.delete(forKey: "openai_api_key")
 
         // Clear iCloud KV Store
         if isICloudAvailable {
@@ -547,6 +548,7 @@ final class CloudSyncManager {
             kvStore.removeObject(forKey: KVKeys.hasCompletedOnboarding)
             kvStore.removeObject(forKey: KVKeys.activeGymProfileId)
             kvStore.removeObject(forKey: KVKeys.apiKey)
+            kvStore.removeObject(forKey: "openai_api_key")
             kvStore.synchronize()
         }
 

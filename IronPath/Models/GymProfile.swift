@@ -125,6 +125,72 @@ struct GymProfile: Codable, Identifiable, Equatable {
         )
     }
 
+    static func defaultBarWeight(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 20.0 : 45.0
+    }
+
+    static func defaultDumbbellIncrement(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 2.5 : 5.0
+    }
+
+    static func defaultDumbbellMinWeight(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 2.5 : 5.0
+    }
+
+    static func defaultDumbbellMaxWeight(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 50.0 : 120.0
+    }
+
+    mutating func convertEquipmentWeights(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) {
+        guard sourceUnit != targetUnit else { return }
+
+        defaultCableConfig = defaultCableConfig.converted(from: sourceUnit, to: targetUnit)
+        cableMachineConfigs = cableMachineConfigs.mapValues {
+            $0.converted(from: sourceUnit, to: targetUnit)
+        }
+
+        dumbbellIncrement = Self.convertEquipmentWeight(dumbbellIncrement, from: sourceUnit, to: targetUnit)
+        dumbbellMinWeight = Self.convertEquipmentWeight(dumbbellMinWeight, from: sourceUnit, to: targetUnit)
+        dumbbellMaxWeight = Self.convertEquipmentWeight(dumbbellMaxWeight, from: sourceUnit, to: targetUnit)
+        availableDumbbells = availableDumbbells.map { dumbbells in
+            Set(dumbbells.map { Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit) })
+        }
+
+        defaultAvailablePlates = defaultAvailablePlates.map { plate in
+            AvailablePlate(
+                weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
+                count: plate.count
+            )
+        }
+        exercisePlateConfigs = exercisePlateConfigs.mapValues { plates in
+            plates.map { plate in
+                AvailablePlate(
+                    weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
+                    count: plate.count
+                )
+            }
+        }
+
+        if selectedBarWeight != GymSettings.customBarWeightTag {
+            selectedBarWeight = Self.convertEquipmentWeight(selectedBarWeight, from: sourceUnit, to: targetUnit)
+        }
+        if customBarWeight > 0 {
+            customBarWeight = Self.convertEquipmentWeight(customBarWeight, from: sourceUnit, to: targetUnit)
+        }
+        exerciseMachineWeights = exerciseMachineWeights.mapValues {
+            Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit)
+        }
+
+        preferredWeightUnit = targetUnit
+    }
+
+    static func convertEquipmentWeight(_ weight: Double, from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> Double {
+        guard sourceUnit != targetUnit else { return weight }
+        let converted = WeightUnit.convert(weight, from: sourceUnit, to: targetUnit)
+        let increment = targetUnit == .kilograms ? 1.25 : 2.5
+        return (converted / increment).rounded() * increment
+    }
+
     static func == (lhs: GymProfile, rhs: GymProfile) -> Bool {
         lhs.id == rhs.id
     }

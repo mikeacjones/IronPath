@@ -94,6 +94,11 @@ final class ImportManager: ImportManaging {
                 throw ImportError.unmappedExercise(parsedExercise.name)
             }
 
+            var importedExercise = exercise
+            if let importedMultiplier = parsedExercise.sets.first?.multiplier, importedMultiplier > 0 {
+                importedExercise.multiplier = importedMultiplier
+            }
+
             // Convert sets
             let sets = parsedExercise.sets.enumerated().map { setIndex, parsedSet in
                 ExerciseSet(
@@ -112,7 +117,7 @@ final class ImportManager: ImportManaging {
             }
 
             let workoutExercise = WorkoutExercise(
-                exercise: exercise,
+                exercise: importedExercise,
                 sets: sets,
                 orderIndex: exerciseIndex,
                 notes: parsedExercise.sets.compactMap { $0.note.isEmpty ? nil : $0.note }.joined(separator: "; "),

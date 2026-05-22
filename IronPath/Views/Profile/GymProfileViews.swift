@@ -189,6 +189,9 @@ struct GymProfileEditorView: View {
                     dumbbellMaxWeight = profile.dumbbellMaxWeight
                 }
             }
+            .onChange(of: preferredWeightUnit) { oldUnit, newUnit in
+                dumbbellMaxWeight = GymProfile.convertEquipmentWeight(dumbbellMaxWeight, from: oldUnit, to: newUnit)
+            }
             .sheet(isPresented: $showingMachineSelection) {
                 // Use reusable machine selection (includes custom machines for gym profiles)
                 MachineSelectionSheet(
@@ -209,14 +212,24 @@ struct GymProfileEditorView: View {
     }
 
     private func saveProfile() {
+        let originalUnit = profile?.preferredWeightUnit ?? preferredWeightUnit
         var updatedProfile = profile ?? GymProfile(
             name: name,
             icon: selectedIcon,
             availableEquipment: selectedEquipment,
             preferredWeightUnit: preferredWeightUnit,
             availableMachines: selectedMachines,
-            defaultCableConfig: .defaultConfig
+            defaultCableConfig: .defaultConfigForUnit(preferredWeightUnit),
+            dumbbellIncrement: GymProfile.defaultDumbbellIncrement(for: preferredWeightUnit),
+            dumbbellMinWeight: GymProfile.defaultDumbbellMinWeight(for: preferredWeightUnit),
+            dumbbellMaxWeight: GymProfile.defaultDumbbellMaxWeight(for: preferredWeightUnit),
+            defaultAvailablePlates: GymSettings.standardPlatesForUnit(preferredWeightUnit),
+            selectedBarWeight: GymProfile.defaultBarWeight(for: preferredWeightUnit)
         )
+
+        if originalUnit != preferredWeightUnit {
+            updatedProfile.convertEquipmentWeights(from: originalUnit, to: preferredWeightUnit)
+        }
 
         updatedProfile.name = name
         updatedProfile.icon = selectedIcon

@@ -75,7 +75,7 @@ struct ProgressTabView: View {
     }
 
     private func loadData() {
-        workouts = WorkoutDataManager.shared.getWorkoutHistory()
+        workouts = dependencies.workoutDataManager.getWorkoutHistory()
         personalRecords = calculatePRs()
     }
 
@@ -357,7 +357,7 @@ struct ExerciseProgressSection: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        ForEach(exerciseHistory.suffix(5).reversed(), id: \.date) { entry in
+                        ForEach(Array(exerciseHistory.suffix(5).reversed().enumerated()), id: \.offset) { _, entry in
                             HStack {
                                 Text(entry.date.formatted(date: .abbreviated, time: .omitted))
                                     .font(.caption)

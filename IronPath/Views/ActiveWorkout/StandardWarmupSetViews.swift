@@ -90,7 +90,7 @@ struct StandardSetRow: View {
                     onWeightChanged?(setIndex, newWeight)
                     var updatedSet = set
                     updatedSet.weight = newWeight
-                    if !isLiveWorkout && updatedSet.completedAt == nil {
+                    if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
                         updatedSet.completedAt = Date()
                     }
                     onUpdate(updatedSet)
@@ -107,7 +107,7 @@ struct StandardSetRow: View {
                         updatedSet.targetReps = newReps
                     } else {
                         updatedSet.actualReps = newReps
-                        if !isLiveWorkout && updatedSet.completedAt == nil {
+                        if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
                             updatedSet.completedAt = Date()
                         }
                     }
@@ -253,7 +253,7 @@ struct WarmupSetRow: View {
                 onWeightChanged: { newWeight in
                     var updatedSet = set
                     updatedSet.weight = newWeight
-                    if !isLiveWorkout && updatedSet.completedAt == nil {
+                    if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
                         updatedSet.completedAt = Date()
                     }
                     onUpdate(updatedSet)
@@ -269,7 +269,7 @@ struct WarmupSetRow: View {
                         updatedSet.targetReps = newReps
                     } else {
                         updatedSet.actualReps = newReps
-                        if !isLiveWorkout && updatedSet.completedAt == nil {
+                        if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
                             updatedSet.completedAt = Date()
                         }
                     }

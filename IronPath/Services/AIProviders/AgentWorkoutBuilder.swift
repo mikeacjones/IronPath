@@ -513,7 +513,8 @@ final class AgentWorkoutBuilder {
 
     // MARK: - Weight Snapping
 
-    private static let standardKettlebellWeights: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
+    private static let standardKettlebellWeightsLbs: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
+    private static let standardKettlebellWeightsKg: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
 
     private func snapWeight(_ weight: Double, for equipment: Equipment, exerciseName: String) -> Double {
         let gymSettings = GymSettings.shared
@@ -524,11 +525,14 @@ final class AgentWorkoutBuilder {
         case .cables:
             return gymSettings.roundToValidWeight(weight, for: .cables, exerciseName: exerciseName)
         case .barbell, .trapBar, .squat, .smithMachine:
-            return (weight / 5.0).rounded() * 5.0
+            let increment = weightUnit == .kilograms ? 2.5 : 5.0
+            return (weight / increment).rounded() * increment
         case .kettlebells:
-            return Self.standardKettlebellWeights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
+            let weights = weightUnit == .kilograms ? Self.standardKettlebellWeightsKg : Self.standardKettlebellWeightsLbs
+            return weights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
         case .legPress:
-            return (weight / 10.0).rounded() * 10.0
+            let increment = weightUnit == .kilograms ? 5.0 : 10.0
+            return (weight / increment).rounded() * increment
         default:
             return weight
         }

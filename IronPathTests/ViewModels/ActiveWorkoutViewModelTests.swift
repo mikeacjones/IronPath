@@ -147,6 +147,14 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
     }
 
+    func testFinishWorkout_ClearsActiveWorkoutStateImmediately() {
+        mockActiveWorkoutManager.startWorkout(sut.workout)
+
+        sut.finishWorkout()
+
+        XCTAssertNil(mockActiveWorkoutManager.activeWorkout)
+    }
+
     // MARK: - Cancel Workout Tests
 
     func testCancelWorkout_StopsRestTimer() {
