@@ -48,8 +48,8 @@ final class AppState {
     private(set) var userProfile: UserProfile?
     private(set) var isOnboarded: Bool = false
 
-    init(store: DocumentStore = .shared, defaults: UserDefaults = AppEnvironment.defaults) {
-        self.store = store
+    init(store: DocumentStore? = nil, defaults: UserDefaults = AppEnvironment.defaults) {
+        self.store = store ?? .shared
         self.defaults = defaults
         reload()
         remoteChangeObserver = NotificationCenter.default.addObserver(

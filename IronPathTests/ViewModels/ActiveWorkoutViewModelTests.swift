@@ -272,8 +272,7 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
 
         sut.handleExerciseUpdateFromSheet(updatedExercise)
 
-        // Notes should be updated even during navigation (data is persisted)
-        // but selectedExercise should not be cleared
+        XCTAssertEqual(sut.workout.exercises[0].notes, originalNotes)
         XCTAssertNotNil(sut.selectedExercise)
     }
 

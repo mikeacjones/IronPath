@@ -226,7 +226,7 @@ struct CableMachineConfigEditor: View {
 
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Preview: \(config.stackDescription)")
+                        Text("Preview: \(config.stackDescription(unit: weightUnit))")
                             .font(.subheadline)
                             .fontWeight(.medium)
 

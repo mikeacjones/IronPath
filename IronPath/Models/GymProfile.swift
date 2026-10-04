@@ -245,7 +245,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         } catch {
             // Failed to decode as new format, try old format
             if let oldPlates = try? container.decodeIfPresent([Double].self, forKey: .defaultAvailablePlates) {
-                defaultAvailablePlates = (oldPlates ?? kStandardPlates).map { AvailablePlate(weight: $0, count: 0) }
+                defaultAvailablePlates = oldPlates.map { AvailablePlate(weight: $0, count: 0) }
             } else {
                 defaultAvailablePlates = kStandardAvailablePlates
             }
@@ -261,7 +261,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         } catch {
             // Failed to decode as new format, try old format
             if let oldConfigs = try? container.decodeIfPresent([String: [Double]].self, forKey: .exercisePlateConfigs) {
-                exercisePlateConfigs = (oldConfigs ?? [:]).mapValues { plates in
+                exercisePlateConfigs = oldConfigs.mapValues { plates in
                     plates.map { AvailablePlate(weight: $0, count: 0) }
                 }
             } else {

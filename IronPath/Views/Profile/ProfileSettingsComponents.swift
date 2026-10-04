@@ -90,6 +90,7 @@ struct NotificationsSection: View {
 
 struct DataManagementSection: View {
     @Environment(AppState.self) var appState
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var showingExportOptions = false
     @State private var showingResetConfirmation = false
     @State private var exportData: ExportData?
@@ -116,13 +117,13 @@ struct DataManagementSection: View {
         }
         .confirmationDialog("Export Workout Data", isPresented: $showingExportOptions, titleVisibility: .visible) {
             Button("Export as JSON") {
-                if let data = WorkoutDataManager.shared.exportHistoryAsJSON(),
+                if let data = dependencies.workoutDataManager.exportHistoryAsJSON(),
                    let string = String(data: data, encoding: .utf8) {
                     exportData = ExportData(content: string, filename: "workout_history.json")
                 }
             }
             Button("Export as CSV") {
-                let csv = WorkoutDataManager.shared.exportHistoryAsCSV()
+                let csv = dependencies.workoutDataManager.exportHistoryAsCSV()
                 exportData = ExportData(content: csv, filename: "workout_history.csv")
             }
             Button("Cancel", role: .cancel) {}

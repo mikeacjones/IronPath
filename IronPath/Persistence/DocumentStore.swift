@@ -91,6 +91,7 @@ final class DocumentStore {
     }
 
     /// Inserts many values in a single save. Existing IDs are left unchanged.
+    @discardableResult
     func insertMissing<T: Encodable>(_ values: [(value: T, id: UUID, sortDate: Date)], kind: DocumentKind) -> Int {
         let existingIDs = Set(records(of: kind).map(\.documentID))
         var inserted = 0

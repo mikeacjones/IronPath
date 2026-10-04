@@ -95,7 +95,7 @@ final class DependencyContainer {
         restTimerManager: RestTimerManaging,
         exerciseTimerManager: ExerciseTimerManaging,
         gymProfileManager: GymProfileManaging,
-        trainingPlanManager: TrainingPlanManager = .shared,
+        trainingPlanManager: TrainingPlanManager? = nil,
         similarityService: ExerciseSimilarityServicing,
         exercisePreferenceManager: ExercisePreferenceManaging,
         appSettings: AppSettingsProviding,
@@ -113,7 +113,7 @@ final class DependencyContainer {
         self.restTimerManager = restTimerManager
         self.exerciseTimerManager = exerciseTimerManager
         self.gymProfileManager = gymProfileManager
-        self.trainingPlanManager = trainingPlanManager
+        self.trainingPlanManager = trainingPlanManager ?? .shared
         self.similarityService = similarityService
         self.exercisePreferenceManager = exercisePreferenceManager
         self.appSettings = appSettings

@@ -3,6 +3,7 @@ import SwiftUI
 /// View for adding new custom equipment. Exercises are linked afterwards from the edit screen.
 struct AddCustomEquipmentView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var equipmentManager = EquipmentManager.shared
 
     @State private var equipmentName = ""
@@ -178,7 +179,7 @@ struct AddCustomEquipmentView: View {
         )
 
         do {
-            try CustomEquipmentStore.shared.addEquipment(equipment)
+            try dependencies.customEquipmentStore.addEquipment(equipment)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

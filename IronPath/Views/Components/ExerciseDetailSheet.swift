@@ -99,9 +99,7 @@ struct ExerciseDetailSheet: View {
             )
             .padding(.horizontal)
 
-            if dependencies.restTimerManager.isActive,
-               let timerManager = dependencies.restTimerManager as? RestTimerManager,
-               timerManager.isGroupTimer {
+            if dependencies.restTimerManager.isActive, dependencies.restTimerManager.isGroupTimer {
                 GroupRestTimerView()
                     .padding(.horizontal)
             }

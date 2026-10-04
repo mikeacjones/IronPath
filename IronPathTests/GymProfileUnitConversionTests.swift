@@ -1,6 +1,7 @@
 import XCTest
 @testable import IronPath
 
+@MainActor
 final class GymProfileUnitConversionTests: XCTestCase {
     func testConvertEquipmentWeightsMigratesPoundsProfileToKilograms() {
         var profile = GymProfile(

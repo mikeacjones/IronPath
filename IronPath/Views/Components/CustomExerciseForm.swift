@@ -3,6 +3,7 @@ import SwiftUI
 /// Form fields for creating a custom exercise. Movement pattern and muscles drive plan
 /// selection and swap suggestions, so they're required.
 struct CustomExerciseForm: View {
+    @Environment(DependencyContainer.self) private var dependencies
     var customEquipmentId: UUID?
     var defaultEquipment: Equipment = .dumbbells
     let onSave: (Exercise) -> Void
@@ -100,7 +101,7 @@ struct CustomExerciseForm: View {
             multiplier: equipment == .dumbbells && !isUnilateral ? 2.0 : 1.0
         )
         do {
-            try CustomExerciseStore.shared.addExercise(exercise)
+            try dependencies.customExerciseStore.addExercise(exercise)
             errorMessage = nil
             name = ""
             primaryMuscles = []

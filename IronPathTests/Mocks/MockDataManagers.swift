@@ -145,6 +145,7 @@ final class MockRestTimerManager: RestTimerManaging {
     var exerciseName = ""
     var setNumber = 0
     var showCompletionBanner = false
+    var isGroupTimer = false
     var remainingTime: TimeInterval = 0
 
     var progress: Double {

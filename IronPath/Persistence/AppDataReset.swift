@@ -5,7 +5,8 @@ import OSLog
 /// Erases all user data on this device and, through sync, on the user's other devices.
 @MainActor
 enum AppDataReset {
-    static func clearAll(appState: AppState, store: DocumentStore = .shared, defaults: UserDefaults = AppEnvironment.defaults) async {
+    static func clearAll(appState: AppState, store: DocumentStore? = nil, defaults: UserDefaults = AppEnvironment.defaults) async {
+        let store = store ?? .shared
         ActiveWorkoutManager.shared.cancelWorkout()
         PendingWorkoutManager.shared.clearPendingWorkout()
         RestTimerManager.shared.stopTimer()

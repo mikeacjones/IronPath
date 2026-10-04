@@ -1,7 +1,7 @@
 import Foundation
 
 /// Process-level configuration, mainly to keep tests away from the user's real data.
-enum AppEnvironment {
+nonisolated enum AppEnvironment {
     /// Hosted unit tests run inside the app process with this variable set.
     static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 

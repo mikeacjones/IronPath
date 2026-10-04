@@ -61,7 +61,7 @@ struct Exercise: Codable, Identifiable, Hashable {
     /// Case- and whitespace-insensitive key used to match the same exercise across history.
     var lookupKey: String { Exercise.lookupKey(for: name) }
 
-    static func lookupKey(for name: String) -> String {
+    nonisolated static func lookupKey(for name: String) -> String {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 

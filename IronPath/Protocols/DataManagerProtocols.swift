@@ -5,16 +5,14 @@ import Foundation
 /// These protocols enable dependency injection and make components testable.
 /// Views can depend on protocols instead of concrete singleton implementations.
 ///
-/// Note on actor isolation:
-/// - Protocols with `AnyObject` are marked `@MainActor` because their implementations
-///   are `@Observable @MainActor` classes that manage UI state.
-/// - Value-type focused protocols are marked `Sendable` for safe cross-actor use.
+/// Note on actor isolation: the protocols are `@MainActor` because their implementations
+/// are `@Observable @MainActor` classes that manage UI state.
 
 // MARK: - Workout Data Managing
 
 /// Protocol for managing workout history and data persistence
 @MainActor
-protocol WorkoutDataManaging: AnyObject, Sendable {
+protocol WorkoutDataManaging: AnyObject {
     /// Save a completed workout to history
     func saveWorkout(_ workout: Workout)
 
@@ -60,7 +58,7 @@ protocol WorkoutDataManaging: AnyObject, Sendable {
 
 /// Protocol for managing the currently active workout session
 @MainActor
-protocol ActiveWorkoutManaging: AnyObject, Sendable {
+protocol ActiveWorkoutManaging: AnyObject {
     /// The currently active workout, if any
     var activeWorkout: Workout? { get }
 
@@ -87,7 +85,7 @@ protocol ActiveWorkoutManaging: AnyObject, Sendable {
 
 /// Protocol for managing generated workouts that haven't been started yet
 @MainActor
-protocol PendingWorkoutManaging: AnyObject, Sendable {
+protocol PendingWorkoutManaging: AnyObject {
     /// The pending generated workout
     var pendingWorkout: Workout? { get set }
 
@@ -102,7 +100,7 @@ protocol PendingWorkoutManaging: AnyObject, Sendable {
 
 /// Protocol for managing gym profiles
 @MainActor
-protocol GymProfileManaging: AnyObject, Sendable {
+protocol GymProfileManaging: AnyObject {
     /// All stored gym profiles
     var profiles: [GymProfile] { get }
 
@@ -129,7 +127,7 @@ protocol GymProfileManaging: AnyObject, Sendable {
 
 /// Protocol for managing the rest timer
 @MainActor
-protocol RestTimerManaging: AnyObject, Sendable {
+protocol RestTimerManaging: AnyObject {
     /// Whether the timer is currently active
     var isActive: Bool { get }
 
@@ -144,6 +142,9 @@ protocol RestTimerManaging: AnyObject, Sendable {
 
     /// Whether to show the completion banner
     var showCompletionBanner: Bool { get }
+
+    /// Whether the running timer is the rest after a superset/circuit round
+    var isGroupTimer: Bool { get }
 
     /// Remaining time on the timer
     var remainingTime: TimeInterval { get }
@@ -182,7 +183,7 @@ protocol RestTimerManaging: AnyObject, Sendable {
 
 /// Protocol for managing timed exercise countdown and timer
 @MainActor
-protocol ExerciseTimerManaging: AnyObject, Sendable {
+protocol ExerciseTimerManaging: AnyObject {
     /// Whether a timer is currently active
     var isActive: Bool { get }
 
@@ -230,7 +231,7 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
 
 /// Protocol for exercise similarity calculations
 @MainActor
-protocol ExerciseSimilarityServicing: AnyObject, Sendable {
+protocol ExerciseSimilarityServicing: AnyObject {
     /// Get replacement suggestions for an exercise
     func getReplacementSuggestions(
         for exercise: Exercise,
@@ -248,7 +249,7 @@ protocol ExerciseSimilarityServicing: AnyObject, Sendable {
 
 /// Protocol for accessing app-wide settings
 @MainActor
-protocol AppSettingsProviding: AnyObject, Sendable {
+protocol AppSettingsProviding: AnyObject {
     /// Whether to show YouTube video demonstrations
     var showYouTubeVideos: Bool { get }
 
@@ -263,7 +264,7 @@ protocol AppSettingsProviding: AnyObject, Sendable {
 
 /// Protocol for managing user exercise preferences
 @MainActor
-protocol ExercisePreferenceManaging: AnyObject, Sendable {
+protocol ExercisePreferenceManaging: AnyObject {
     /// Get the preference for a specific exercise
     func getPreference(for exerciseName: String) -> ExerciseSuggestionPreference
 
@@ -281,7 +282,7 @@ protocol ExercisePreferenceManaging: AnyObject, Sendable {
 
 /// Protocol for accessing gym settings
 @MainActor
-protocol GymSettingsProviding: AnyObject, Sendable {
+protocol GymSettingsProviding: AnyObject {
     /// The preferred weight unit from the active gym profile
     var preferredWeightUnit: WeightUnit { get }
 
@@ -326,7 +327,7 @@ protocol GymSettingsProviding: AnyObject, Sendable {
 
 /// Protocol for managing custom equipment created by users
 @MainActor
-protocol CustomEquipmentStoring: AnyObject, Sendable {
+protocol CustomEquipmentStoring: AnyObject {
     /// All custom equipment
     var customEquipment: [CustomEquipment] { get }
 
@@ -353,7 +354,7 @@ protocol CustomEquipmentStoring: AnyObject, Sendable {
 
 /// Protocol for managing custom exercises created by users
 @MainActor
-protocol CustomExerciseStoring: AnyObject, Sendable {
+protocol CustomExerciseStoring: AnyObject {
     /// All custom exercises
     var exercises: [Exercise] { get }
 
@@ -374,7 +375,7 @@ protocol CustomExerciseStoring: AnyObject, Sendable {
 
 /// Protocol for accessing the exercise database
 @MainActor
-protocol ExerciseDatabaseProviding: AnyObject, Sendable {
+protocol ExerciseDatabaseProviding: AnyObject {
     /// All available exercises (built-in)
     var exercises: [Exercise] { get }
 }
@@ -384,7 +385,7 @@ protocol ExerciseDatabaseProviding: AnyObject, Sendable {
 /// Protocol for managing equipment options (standard and custom)
 /// Provides the single source of truth for equipment selection across the app
 @MainActor
-protocol EquipmentManaging: AnyObject, Sendable {
+protocol EquipmentManaging: AnyObject {
     /// All equipment options including custom equipment (for gym profile editor)
     var allEquipmentOptions: [EquipmentManager.EquipmentOption] { get }
 
