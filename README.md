@@ -83,6 +83,10 @@ Unit tests run against in-memory stores and never touch your data. For simulator
 | `-seedOnboarded` | Skips onboarding with a default profile, gym, and plan |
 | `-seedHistory` | Logs the plan's first week so progression is visible |
 
+### App Icon
+
+The icon is drawn in code: four plates that grow and warm in color along a barbell, one per building week of a mesocycle. `swift scripts/render-app-icon.swift` regenerates the standard, dark, and tinted variants in `AppIcon.appiconset`.
+
 ## Architecture
 
 MVVM with protocol-based dependency injection (`DependencyContainer`).
