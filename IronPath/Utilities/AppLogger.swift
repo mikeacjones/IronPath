@@ -46,6 +46,9 @@ enum AppLogger {
 
     /// Data persistence (SwiftData store, migration)
     static let persistence = Logger(subsystem: subsystem, category: "Persistence")
+
+    /// Apple Watch companion sync
+    static let watch = Logger(subsystem: subsystem, category: "Watch")
 }
 
 // MARK: - Logger Extensions

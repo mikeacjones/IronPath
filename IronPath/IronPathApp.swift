@@ -14,6 +14,9 @@ struct IronPathApp: App {
         UITestSeeder.seedIfRequested(appState: appState, dependencies: .shared)
         _appState = State(initialValue: appState)
         _dependencyContainer = State(initialValue: DependencyContainer.shared)
+        if !AppEnvironment.isRunningUnitTests {
+            WatchSyncManager.shared.start()
+        }
     }
 
     var body: some Scene {

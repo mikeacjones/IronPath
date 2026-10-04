@@ -19,3 +19,4 @@
 | `Persistence/` | Document store, legacy migration, store-backed managers, workout history | Testing storage and migration |
 | `Training/` | Mesocycle planning, progression, plan manager, effort/volume, summaries | Testing the training engine |
 | `ViewModels/` | ViewModel unit tests | Testing ViewModel logic |
+| `Watch/` | Shared watch session logic, phone/watch mapping for every set type, watch sync context and result handling | Changing the watch companion |

@@ -1,6 +1,6 @@
 # IronPath
 
-An iOS strength training app that builds hypertrophy programs from evidence-based rules, then tracks every set and adjusts the next session from what you actually lifted.
+An iOS and Apple Watch strength training app that builds hypertrophy programs from evidence-based rules, then tracks every set and adjusts the next session from what you actually lifted.
 
 Plans follow Renaissance Periodization's [hypertrophy training model](https://rpstrength.com/blogs/articles/complete-hypertrophy-training-guide): volume landmarks, mesocycles with rising effort, and scheduled deloads. Everything is computed on device; there is no AI service or API key.
 
@@ -27,6 +27,14 @@ Plans follow Renaissance Periodization's [hypertrophy training model](https://rp
 - Post-workout summary with personal records (weight, reps, volume)
 - In-progress workouts survive app restarts
 
+### Apple Watch
+- Today's planned session on the wrist, with each set's target
+- Log weight and reps with the Digital Crown; drop sets, rest-pause and timed sets log step by step
+- Rest timer with a haptic when rest is over, plus +15s and skip
+- HealthKit strength workout with live heart rate and calories, saved to Health when you finish
+- Finish early or discard; finished workouts appear in the iPhone history and advance the plan
+- Plan setup, history and imports stay on the iPhone
+
 ### Gym Profiles
 - Multiple gyms (home, commercial, hotel) with their own equipment
 - Cable machine weight calculator with pin positions
@@ -46,11 +54,12 @@ Plans follow Renaissance Periodization's [hypertrophy training model](https://rp
 
 ### Sync and Integration
 - **iCloud sync** per record through SwiftData and CloudKit (workouts, plans, gyms, preferences)
-- **Apple Health**: completed workouts are saved to Health (write-only)
+- **Apple Health**: completed workouts are saved to Health. The iPhone only writes; the watch also reads heart rate and active energy during a workout
 
 ## Requirements
 
 - iOS 26.1+
+- watchOS 26+ for the watch app
 - Xcode 27
 
 ## Getting Started
@@ -83,9 +92,11 @@ Unit tests run against in-memory stores and never touch your data. For simulator
 | `-seedOnboarded` | Skips onboarding with a default profile, gym, and plan |
 | `-seedHistory` | Logs the plan's first week so progression is visible |
 
+To try the watch app, run the `IronPath` scheme on an iPhone simulator that has a paired Apple Watch simulator (`xcrun simctl list pairs`), then run the `IronPathWatch` scheme on that watch. The phone publishes today's session as soon as it sees the watch app installed.
+
 ### App Icon
 
-The icon is drawn in code: four plates that grow and warm in color along a barbell, one per building week of a mesocycle. `swift scripts/render-app-icon.swift` regenerates the standard, dark, and tinted variants in `AppIcon.appiconset`.
+The icon is drawn in code: four plates that grow and warm in color along a barbell, one per building week of a mesocycle. `swift scripts/render-app-icon.swift` regenerates the standard, dark, and tinted variants in `AppIcon.appiconset`. The watch app uses a copy of the standard variant.
 
 ## Architecture
 
@@ -102,13 +113,18 @@ IronPath/
 ├── Protocols/      # Service protocols for testability
 ├── Data/           # Built-in exercise database
 └── Utilities/      # Logging, weight parsing, environment flags, test seeding
+IronPathWatch/      # watchOS app: session store, HealthKit tracker, Digital Crown logging
+Shared/             # Phone/watch transfer types and session logic, compiled into both apps
 ```
+
+The phone sends today's session to the watch through the WatchConnectivity application context, with its own `Workout` embedded as a compressed payload. The watch returns the finished session with `sendMessage` when the phone is reachable, falling back to the queued `transferUserInfo`; the phone rebuilds the workout from the payload and saves it, which advances the plan.
 
 ## Tech Stack
 
 - **SwiftUI** with the Observation framework
 - **SwiftData** with CloudKit sync
-- **HealthKit**
+- **HealthKit** (workout sessions on the watch)
+- **WatchConnectivity**
 - **Swift Testing** and XCTest
 
 ## License
@@ -125,6 +141,7 @@ This project is proprietary software. All rights reserved.
 | Workout templates | Save and reuse custom workouts outside the plan | Planned |
 | Muscle heatmap | Trained muscles over time | Planned |
 | Strength standards | Compare lifts to population benchmarks | Planned |
-| Apple Watch app | Log sets from the wrist | Planned |
+| Apple Watch app | Log sets from the wrist | Shipped (v1) |
+| Watch complications | Next session and rest time on the watch face | Planned |
 | Widgets | Next session and weekly volume on the home screen | Planned |
 | Strava/Garmin export | Send workouts to other platforms | Planned |

@@ -24,3 +24,4 @@
 | Directory | What | When to read |
 | --------- | ---- | ------------ |
 | `Import/` | Workout import from external sources (FitBod CSV) | Import feature |
+| `Watch/` | Apple Watch sync: publishes today's session, saves workouts finished on the watch | Watch companion behavior on the phone side |

@@ -4,7 +4,7 @@
 
 | File | What | When to read |
 | ---- | ---- | ------------ |
-| `IronPathApp.swift` | App entry point, environment injection, legacy migration on launch | Modifying app startup, adding environment objects |
+| `IronPathApp.swift` | App entry point, environment injection, legacy migration and watch sync on launch | Modifying app startup, adding environment objects |
 | `ContentView.swift` | Root view, onboarding vs main app routing | Changing app navigation structure |
 | `IronPath.entitlements` | App capabilities (iCloud/CloudKit, HealthKit) | Adding new entitlements |
 | `Info.plist` | Keys not expressible as build settings (remote-notification background mode for CloudKit pushes) | Adding background modes or custom plist keys |
