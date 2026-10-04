@@ -25,9 +25,9 @@ final class ActiveWorkoutManager {
     var workoutStartTime: Date? {
         didSet {
             if let startTime = workoutStartTime {
-                UserDefaults.standard.set(startTime.timeIntervalSince1970, forKey: startTimeKey)
+                AppEnvironment.defaults.set(startTime.timeIntervalSince1970, forKey: startTimeKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: startTimeKey)
+                AppEnvironment.defaults.removeObject(forKey: startTimeKey)
             }
         }
     }
@@ -56,21 +56,21 @@ final class ActiveWorkoutManager {
     private func saveActiveWorkout() {
         if let workout = activeWorkout,
            let data = try? encoder.encode(workout) {
-            UserDefaults.standard.set(data, forKey: workoutKey)
+            AppEnvironment.defaults.set(data, forKey: workoutKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: workoutKey)
-            UserDefaults.standard.removeObject(forKey: startTimeKey)
+            AppEnvironment.defaults.removeObject(forKey: workoutKey)
+            AppEnvironment.defaults.removeObject(forKey: startTimeKey)
         }
     }
 
     /// Load the active workout from UserDefaults
     private func loadActiveWorkout() {
-        if let data = UserDefaults.standard.data(forKey: workoutKey),
+        if let data = AppEnvironment.defaults.data(forKey: workoutKey),
            let workout = try? decoder.decode(Workout.self, from: data) {
             self.activeWorkout = workout
 
             // Restore start time
-            let startTimeInterval = UserDefaults.standard.double(forKey: startTimeKey)
+            let startTimeInterval = AppEnvironment.defaults.double(forKey: startTimeKey)
             if startTimeInterval > 0 {
                 self.workoutStartTime = Date(timeIntervalSince1970: startTimeInterval)
             } else {

@@ -31,8 +31,8 @@ final class DependencyContainer {
     /// Gym profile management
     let gymProfileManager: GymProfileManaging
 
-    /// AI provider management
-    let aiProviderManager: AIProviderManaging
+    /// Training plan (mesocycle) management
+    let trainingPlanManager: TrainingPlanManager
 
     /// Exercise similarity calculations
     let similarityService: ExerciseSimilarityServicing
@@ -74,7 +74,7 @@ final class DependencyContainer {
         self.restTimerManager = RestTimerManager.shared
         self.exerciseTimerManager = ExerciseTimerManager.shared
         self.gymProfileManager = GymProfileManager.shared
-        self.aiProviderManager = AIProviderManager.shared
+        self.trainingPlanManager = TrainingPlanManager.shared
         self.similarityService = ExerciseSimilarityService.shared
         self.exercisePreferenceManager = ExercisePreferenceManager.shared
         self.appSettings = AppSettings.shared
@@ -95,7 +95,7 @@ final class DependencyContainer {
         restTimerManager: RestTimerManaging,
         exerciseTimerManager: ExerciseTimerManaging,
         gymProfileManager: GymProfileManaging,
-        aiProviderManager: AIProviderManaging,
+        trainingPlanManager: TrainingPlanManager = .shared,
         similarityService: ExerciseSimilarityServicing,
         exercisePreferenceManager: ExercisePreferenceManaging,
         appSettings: AppSettingsProviding,
@@ -113,7 +113,7 @@ final class DependencyContainer {
         self.restTimerManager = restTimerManager
         self.exerciseTimerManager = exerciseTimerManager
         self.gymProfileManager = gymProfileManager
-        self.aiProviderManager = aiProviderManager
+        self.trainingPlanManager = trainingPlanManager
         self.similarityService = similarityService
         self.exercisePreferenceManager = exercisePreferenceManager
         self.appSettings = appSettings
@@ -156,7 +156,6 @@ final class DependencyContainer {
     /// Create an ExerciseReplacementViewModel with all dependencies
     func makeExerciseReplacementViewModel() -> ExerciseReplacementViewModel {
         ExerciseReplacementViewModel(
-            aiProviderManager: aiProviderManager,
             similarityService: similarityService,
             gymProfileManager: gymProfileManager
         )

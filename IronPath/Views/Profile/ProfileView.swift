@@ -28,7 +28,6 @@ struct ProfileView: View {
                 }
 
                 CustomEquipmentSection()
-                AIProviderSection()
                 AppSettingsSection()
                 NotificationsSection()
                 DataManagementSection()
@@ -38,7 +37,7 @@ struct ProfileView: View {
             .sheet(isPresented: $showingEditProfile) {
                 if let profile = appState.userProfile {
                     EditProfileView(profile: profile, onSave: { updatedProfile in
-                        appState.userProfile = updatedProfile
+                        appState.updateProfile(updatedProfile)
                         showingEditProfile = false
                     })
                 }
@@ -155,7 +154,7 @@ private extension ProfileView {
                 set: { newValue in
                     var updated = profile
                     updated.workoutPreferences.trainingStyle = newValue
-                    appState.userProfile = updated
+                    appState.updateProfile(updated)
                 }
             )) {
                 ForEach(TrainingStyle.allCases, id: \.self) { style in
@@ -168,7 +167,7 @@ private extension ProfileView {
                 set: { newValue in
                     var updated = profile
                     updated.workoutPreferences.workoutSplit = newValue
-                    appState.userProfile = updated
+                    appState.updateProfile(updated)
                 }
             )) {
                 ForEach(WorkoutSplit.allCases, id: \.self) { split in
@@ -202,7 +201,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.warmupSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -217,7 +216,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.dropSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -232,7 +231,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.restPauseSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -247,14 +246,14 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.supersetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
         } header: {
             Text("Advanced Training Techniques")
         } footer: {
-            Text("Required: Always include. Allowed: AI decides. Disabled: Never include.")
+            Text("Required: always used where it applies. Allowed: used where the plan calls for it (warm-ups before the first compound for a muscle; drop sets and rest-pause on isolation lifts in the hardest week). Disabled: never used.")
         }
     }
 
@@ -269,9 +268,7 @@ private extension ProfileView {
     var resetOnboardingSection: some View {
         Section {
             Button("Reset Onboarding", role: .destructive) {
-                UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
-                appState.isOnboarded = false
-                appState.userProfile = nil
+                appState.resetOnboarding()
             }
         }
     }

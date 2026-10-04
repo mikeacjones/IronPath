@@ -48,7 +48,7 @@ final class RestTimerManager {
 
     private init() {
         // Restore user's preferred group rest duration if available
-        let savedGroupDuration = UserDefaults.standard.double(forKey: userGroupRestDurationKey)
+        let savedGroupDuration = AppEnvironment.defaults.double(forKey: userGroupRestDurationKey)
         if savedGroupDuration > 0 {
             userGroupRestDuration = savedGroupDuration
         }
@@ -144,7 +144,7 @@ final class RestTimerManager {
         // For group timers, save user's preferred duration for subsequent rounds
         if isGroupTimer {
             userGroupRestDuration = totalDuration
-            UserDefaults.standard.set(totalDuration, forKey: userGroupRestDurationKey)
+            AppEnvironment.defaults.set(totalDuration, forKey: userGroupRestDurationKey)
         }
 
         // Persist updated state
@@ -169,7 +169,7 @@ final class RestTimerManager {
         // For group timers, save user's preferred duration for subsequent rounds
         if isGroupTimer {
             userGroupRestDuration = newDuration
-            UserDefaults.standard.set(newDuration, forKey: userGroupRestDurationKey)
+            AppEnvironment.defaults.set(newDuration, forKey: userGroupRestDurationKey)
         }
 
         // If we've already rested longer than the new duration, keep at least 5 seconds
@@ -205,14 +205,14 @@ final class RestTimerManager {
     /// Clear user's group rest duration preference (call when workout ends)
     func clearGroupRestPreference() {
         userGroupRestDuration = nil
-        UserDefaults.standard.removeObject(forKey: userGroupRestDurationKey)
+        AppEnvironment.defaults.removeObject(forKey: userGroupRestDurationKey)
     }
 
     // MARK: - Persistence
 
     /// Save timer state to UserDefaults for restoration after app restart
     private func persistTimerState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
 
         if let endTime = endTime {
             defaults.set(endTime.timeIntervalSince1970, forKey: endTimeKey)
@@ -231,7 +231,7 @@ final class RestTimerManager {
 
     /// Clear persisted timer state
     private func clearPersistedState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
         defaults.removeObject(forKey: endTimeKey)
         defaults.removeObject(forKey: totalDurationKey)
         defaults.removeObject(forKey: exerciseNameKey)
@@ -243,7 +243,7 @@ final class RestTimerManager {
 
     /// Restore timer state from UserDefaults after app restart
     private func restoreTimerState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
 
         let endTimeInterval = defaults.double(forKey: endTimeKey)
         guard endTimeInterval > 0 else { return }

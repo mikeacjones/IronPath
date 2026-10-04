@@ -111,41 +111,6 @@ class HealthKitManager {
             throw HealthKitError.failedToSave
         }
     }
-
-    /// Create a workout summary string for Claude to estimate calories
-    func createWorkoutSummaryForCalorieEstimation(workout: Workout, userProfile: UserProfile?) -> String {
-        let weightUnit = workout.weightUnit
-
-        var summary = "Strength training workout summary:\n"
-        summary += "- Duration: \(Int((workout.duration ?? 0) / 60)) minutes\n"
-        summary += "- Total volume: \(weightUnit.format(workout.totalVolume))\n"
-        summary += "- Number of exercises: \(workout.exercises.count)\n"
-
-        if workout.isDeload {
-            summary += "- Type: Deload/recovery workout (lighter weights)\n"
-        }
-
-        summary += "\nExercises performed:\n"
-
-        for exercise in workout.exercises {
-            let completedSets = exercise.sets.filter { $0.isCompleted }
-            let avgWeight = completedSets.compactMap { $0.weight }.reduce(0, +) / max(Double(completedSets.count), 1)
-            let totalReps = completedSets.compactMap { $0.actualReps }.reduce(0, +)
-
-            summary += "- \(exercise.exercise.name): \(completedSets.count) sets, \(totalReps) total reps"
-            if avgWeight > 0 {
-                summary += ", avg weight: \(weightUnit.format(avgWeight))"
-            }
-            summary += "\n"
-        }
-
-        if let profile = userProfile {
-            summary += "\nUser info:\n"
-            summary += "- Fitness level: \(profile.fitnessLevel.rawValue)\n"
-        }
-
-        return summary
-    }
 }
 
 // MARK: - Errors

@@ -56,7 +56,7 @@ struct WorkoutDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Deload Workout")
                                     .font(.headline)
-                                Text("Using lighter weights for recovery. This won't affect your progressive overload tracking.")
+                                Text("Lighter loads and fewer sets for recovery. Excluded from progression and PRs.")
                                     .font(.caption)
                                     .foregroundStyle(.white.opacity(0.8))
                             }
@@ -283,28 +283,16 @@ struct WorkoutDetailView: View {
                 .replacingOccurrences(of: " DELOAD", with: "", options: .caseInsensitive)
         }
 
-        // Recalculate weights using progressive overload
-        for i in 0..<updatedWorkout.exercises.count {
-            let exerciseName = updatedWorkout.exercises[i].exercise.name
-            let equipment = updatedWorkout.exercises[i].exercise.equipment
-
-            if let suggestedWeight = dependencies.workoutDataManager.getSuggestedWeight(
-                for: exerciseName,
-                targetReps: updatedWorkout.exercises[i].sets.first?.targetReps ?? 10,
-                equipment: equipment
-            ) {
-                // Update all sets with the progressive overload weight
-                for j in 0..<updatedWorkout.exercises[i].sets.count {
-                    updatedWorkout.exercises[i].sets[j].weight = suggestedWeight
+        let style = appState.userProfile?.workoutPreferences.trainingStyle ?? .hypertrophy
+        for i in updatedWorkout.exercises.indices {
+            let suggestion = dependencies.trainingPlanManager.suggestion(for: updatedWorkout.exercises[i].exercise, style: style)
+            for j in updatedWorkout.exercises[i].sets.indices where updatedWorkout.exercises[i].sets[j].setType != .warmup {
+                if let weight = suggestion.weight {
+                    updatedWorkout.exercises[i].sets[j].weight = weight
                 }
-            } else if let currentWeight = updatedWorkout.exercises[i].sets.first?.weight {
-                // No history, estimate normal weight as ~1.5x the deload weight
-                let estimatedNormalWeight = currentWeight * 1.5
-                let roundedWeight = dependencies.gymSettings.roundToValidWeight(estimatedNormalWeight, for: equipment, exerciseName: exerciseName)
-                for j in 0..<updatedWorkout.exercises[i].sets.count {
-                    updatedWorkout.exercises[i].sets[j].weight = roundedWeight
-                }
+                updatedWorkout.exercises[i].sets[j].targetReps = suggestion.reps
             }
+            updatedWorkout.exercises[i].prescription?.progressionNote = suggestion.note
         }
 
         editorViewModel.workout = updatedWorkout

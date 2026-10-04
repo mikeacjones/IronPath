@@ -438,10 +438,13 @@ private struct CustomExerciseCreatorSheet: View {
             isCustom: true
         )
 
-        // Save to custom exercise store
-        CustomExerciseStore.shared.addExerciseUnchecked(exercise)
+        let store = CustomExerciseStore.shared
+        let saved = store.addExercises([exercise]).added.first
+            ?? store.exercises.first { $0.lookupKey == exercise.lookupKey }
+            ?? ExerciseDatabase.shared.exercise(named: exercise.name)
+            ?? exercise
 
-        onSave(exercise)
+        onSave(saved)
         dismiss()
     }
 }

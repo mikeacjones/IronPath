@@ -25,15 +25,15 @@ final class PendingWorkoutManager {
     private func savePendingWorkout() {
         if let workout = pendingWorkout,
            let data = try? encoder.encode(workout) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            AppEnvironment.defaults.set(data, forKey: storageKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: storageKey)
+            AppEnvironment.defaults.removeObject(forKey: storageKey)
         }
     }
 
     /// Load the pending workout from UserDefaults
     private func loadPendingWorkout() {
-        if let data = UserDefaults.standard.data(forKey: storageKey),
+        if let data = AppEnvironment.defaults.data(forKey: storageKey),
            let workout = try? decoder.decode(Workout.self, from: data) {
             self.pendingWorkout = workout
         }

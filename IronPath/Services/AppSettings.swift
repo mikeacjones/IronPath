@@ -212,7 +212,7 @@ class SoundPlayer: NSObject {
 final class AppSettings {
     static let shared = AppSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults = AppEnvironment.defaults
 
     // MARK: - Keys
     private enum Keys {
@@ -220,7 +220,7 @@ final class AppSettings {
         static let showFormTips = "appSettings.showFormTips"
         static let restNotificationSound = "appSettings.restNotificationSound"
         static let restNotificationVolume = "appSettings.restNotificationVolume"
-        static let showAIWorkoutSummary = "appSettings.showAIWorkoutSummary"
+        static let showWorkoutSummary = "appSettings.showWorkoutSummary"
     }
 
     // MARK: - Properties
@@ -254,10 +254,10 @@ final class AppSettings {
         }
     }
 
-    /// Whether to show AI-generated workout summary on completion
-    var showAIWorkoutSummary: Bool {
+    /// Whether to show the written summary on the workout completion screen
+    var showWorkoutSummary: Bool {
         didSet {
-            defaults.set(showAIWorkoutSummary, forKey: Keys.showAIWorkoutSummary)
+            defaults.set(showWorkoutSummary, forKey: Keys.showWorkoutSummary)
         }
     }
 
@@ -275,15 +275,14 @@ final class AppSettings {
         if defaults.object(forKey: Keys.restNotificationVolume) == nil {
             defaults.set(1.0, forKey: Keys.restNotificationVolume)
         }
-        // Default AI workout summary to true
-        if defaults.object(forKey: Keys.showAIWorkoutSummary) == nil {
-            defaults.set(true, forKey: Keys.showAIWorkoutSummary)
+        if defaults.object(forKey: Keys.showWorkoutSummary) == nil {
+            defaults.set(true, forKey: Keys.showWorkoutSummary)
         }
 
         self.showYouTubeVideos = defaults.bool(forKey: Keys.showYouTubeVideos)
         self.showFormTips = defaults.bool(forKey: Keys.showFormTips)
         self.restNotificationVolume = defaults.double(forKey: Keys.restNotificationVolume)
-        self.showAIWorkoutSummary = defaults.bool(forKey: Keys.showAIWorkoutSummary)
+        self.showWorkoutSummary = defaults.bool(forKey: Keys.showWorkoutSummary)
 
         // Load rest notification sound preference
         if let soundRawValue = defaults.string(forKey: Keys.restNotificationSound),

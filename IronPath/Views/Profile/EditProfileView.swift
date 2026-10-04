@@ -1,50 +1,5 @@
 import SwiftUI
 
-// MARK: - API Key Input View
-
-struct APIKeyInputView: View {
-    @Binding var apiKey: String
-    @Environment(\.dismiss) var dismiss
-    let onSave: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    SecureField("Enter your API key", text: $apiKey)
-                        .textContentType(.password)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                } header: {
-                    Text("Anthropic API Key")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Your API key is stored locally on your device and is only used to communicate with Anthropic's Claude API.")
-
-                        Link("Get an API key from console.anthropic.com", destination: URL(string: "https://console.anthropic.com")!)
-                            .font(.footnote)
-                    }
-                }
-            }
-            .navigationTitle("Add API Key")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onSave()
-                    }
-                    .disabled(apiKey.isEmpty)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Edit Profile View
 
 struct EditProfileView: View {
@@ -59,10 +14,15 @@ struct EditProfileView: View {
     @State private var workoutDuration: Int
     @State private var workoutsPerWeek: Int
     @State private var restTime: Int
+    @State private var bodyweight: Double?
+
+    private let weightUnit = GymSettings.shared.preferredWeightUnit
 
     init(profile: UserProfile, onSave: @escaping (UserProfile) -> Void) {
         self.profile = profile
         self.onSave = onSave
+        let unit = GymSettings.shared.preferredWeightUnit
+        _bodyweight = State(initialValue: profile.bodyweightKg.map { (WeightUnit.convert($0, from: .kilograms, to: unit) * 10).rounded() / 10 })
 
         _name = State(initialValue: profile.name)
         _fitnessLevel = State(initialValue: profile.fitnessLevel)
@@ -83,6 +43,18 @@ struct EditProfileView: View {
                         ForEach(FitnessLevel.allCases, id: \.self) { level in
                             Text(level.rawValue).tag(level)
                         }
+                    }
+
+                    HStack {
+                        Text("Bodyweight")
+                        Spacer()
+                        TextField("Optional", value: $bodyweight, format: .number.precision(.fractionLength(0...1)))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 100)
+                            .accessibilityIdentifier("bodyweight_field")
+                        Text(weightUnit.abbreviation)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -141,21 +113,16 @@ struct EditProfileView: View {
     }
 
     private func saveProfile() {
-        let updatedProfile = UserProfile(
-            id: profile.id,
-            name: name,
-            fitnessLevel: fitnessLevel,
-            goals: selectedGoals,
-            availableEquipment: selectedEquipment,
-            workoutPreferences: WorkoutPreferences(
-                preferredWorkoutDuration: workoutDuration,
-                workoutsPerWeek: workoutsPerWeek,
-                preferredRestTime: restTime,
-                avoidInjuries: profile.workoutPreferences.avoidInjuries
-            ),
-            createdAt: profile.createdAt,
-            updatedAt: Date()
-        )
+        var updatedProfile = profile
+        updatedProfile.name = name
+        updatedProfile.fitnessLevel = fitnessLevel
+        updatedProfile.goals = selectedGoals
+        updatedProfile.availableEquipment = selectedEquipment
+        updatedProfile.workoutPreferences.preferredWorkoutDuration = workoutDuration
+        updatedProfile.workoutPreferences.workoutsPerWeek = workoutsPerWeek
+        updatedProfile.workoutPreferences.preferredRestTime = restTime
+        updatedProfile.bodyweightKg = bodyweight.flatMap { $0 > 0 ? WeightUnit.convert($0, from: weightUnit, to: .kilograms) : nil }
+        updatedProfile.updatedAt = Date()
         onSave(updatedProfile)
     }
 }

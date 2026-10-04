@@ -1,190 +1,158 @@
 import Foundation
 
-/// Manages storage and retrieval of workout history
-class WorkoutDataManager {
-    static let shared = WorkoutDataManager()
+/// Workout history storage. Each workout is its own synced record; reads come from an
+/// in-memory cache sorted chronologically (oldest first) by completion date.
+@Observable
+@MainActor
+final class WorkoutDataManager {
+    static let shared = WorkoutDataManager(store: .shared)
 
-    private let workoutHistoryKey = "workout_history"
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    @ObservationIgnored private let store: DocumentStore
+    @ObservationIgnored private var remoteChangeObserver: NSObjectProtocol?
 
-    private init() {
-        // Listen for iCloud sync changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleCloudSync),
-            name: .cloudDataDidSync,
-            object: nil
-        )
+    /// All saved workouts, oldest first.
+    private(set) var history: [Workout] = []
+
+    init(store: DocumentStore) {
+        self.store = store
+        reload()
+        remoteChangeObserver = NotificationCenter.default.addObserver(
+            forName: .documentStoreDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload() }
+        }
     }
 
-    @objc private func handleCloudSync() {
-        // Cache is automatically updated when getWorkoutHistory is called
-        // No action needed here, but we could notify observers if needed
+    func reload() {
+        history = store.values(.workout, as: Workout.self).sorted(by: Workout.chronologicalOrder)
     }
 
-    /// Save a completed workout to history
+    // MARK: - CRUD
+
+    /// Save a completed workout. Saving an ID that already exists is a no-op.
     func saveWorkout(_ workout: Workout) {
-        var history = getWorkoutHistory()
-
-        // Prevent duplicate saves - check if workout with same ID already exists
-        guard !history.contains(where: { $0.id == workout.id }) else {
-            return
-        }
-
-        history.append(workout)
-
-        // Keep only the last 100 workouts
-        if history.count > 100 {
-            history = Array(history.suffix(100))
-        }
-
-        // Save to both local and iCloud
-        CloudSyncManager.shared.saveWorkoutHistory(history)
+        guard !history.contains(where: { $0.id == workout.id }) else { return }
+        store.upsert(workout, kind: .workout, id: workout.id, sortDate: workout.historyDate)
+        insertSorted(workout)
     }
 
-    /// Get all workout history
+    /// Save many workouts at once (imports). Returns the number actually inserted.
+    @discardableResult
+    func saveWorkouts(_ workouts: [Workout]) -> Int {
+        let existing = Set(history.map(\.id))
+        let new = workouts.filter { !existing.contains($0.id) }
+        let inserted = store.insertMissing(new.map { ($0, $0.id, $0.historyDate) }, kind: .workout)
+        if inserted > 0 { reload() }
+        return inserted
+    }
+
     func getWorkoutHistory() -> [Workout] {
-        return CloudSyncManager.shared.loadWorkoutHistory()
+        history
     }
 
-    /// Get the most recent workout containing a specific exercise
-    /// - Parameter excludeDeload: If true, skips deload workouts (default: true for progressive overload tracking)
+    func getWorkout(byId id: UUID) -> Workout? {
+        history.first { $0.id == id }
+    }
+
+    func updateWorkout(_ workout: Workout) {
+        guard let index = history.firstIndex(where: { $0.id == workout.id }) else { return }
+        store.upsert(workout, kind: .workout, id: workout.id, sortDate: workout.historyDate)
+        history.remove(at: index)
+        insertSorted(workout)
+    }
+
+    func deleteWorkout(byId id: UUID) {
+        store.delete(.workout, id: id)
+        history.removeAll { $0.id == id }
+    }
+
+    func deleteWorkouts(byIds ids: Set<UUID>) {
+        for id in ids {
+            store.delete(.workout, id: id)
+        }
+        history.removeAll { ids.contains($0.id) }
+    }
+
+    func clearHistory() {
+        store.deleteAll(.workout)
+        history = []
+    }
+
+    private func insertSorted(_ workout: Workout) {
+        let index = history.firstIndex { Workout.chronologicalOrder(workout, $0) } ?? history.endIndex
+        history.insert(workout, at: index)
+    }
+
+    // MARK: - Queries
+
+    /// Most recent logged instance of an exercise (matched case-insensitively by name).
     func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool = true) -> WorkoutExercise? {
-        getLastWorkoutEntryWith(exerciseName: exerciseName, excludeDeload: excludeDeload)?.exercise
+        lastEntry(for: exerciseName, excludeDeload: excludeDeload)?.exercise
     }
 
-    private func getLastWorkoutEntryWith(
-        exerciseName: String,
-        excludeDeload: Bool = true
-    ) -> (exercise: WorkoutExercise, unit: WeightUnit)? {
-        let history = getWorkoutHistory()
-
-        // Search from most recent to oldest
+    /// Most recent logged instance of an exercise along with the unit it was logged in.
+    func lastEntry(for exerciseName: String, excludeDeload: Bool = true) -> (exercise: WorkoutExercise, unit: WeightUnit, date: Date)? {
+        let key = Exercise.lookupKey(for: exerciseName)
         for workout in history.reversed() {
-            // Skip deload workouts when tracking progressive overload
-            if excludeDeload && workout.isDeload {
-                continue
-            }
-            if let exercise = workout.exercises.first(where: { $0.exercise.name == exerciseName }) {
-                return (exercise, workout.weightUnit)
+            if excludeDeload && workout.isDeload { continue }
+            if let exercise = workout.exercises.first(where: { $0.exercise.lookupKey == key }) {
+                return (exercise, workout.weightUnit, workout.historyDate)
             }
         }
-
         return nil
     }
 
-    /// Get suggested weight for progressive overload
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double? {
-        let targetUnit = ActiveWorkoutManager.shared.activeWorkout?.weightUnit ?? GymSettings.shared.preferredWeightUnit
-        guard let lastEntry = getLastWorkoutEntryWith(exerciseName: exerciseName) else {
-            return nil
+    /// Recent logged instances of an exercise, newest first.
+    func recentEntries(for exerciseName: String, limit: Int, excludeDeload: Bool = false) -> [(exercise: WorkoutExercise, unit: WeightUnit, date: Date)] {
+        let key = Exercise.lookupKey(for: exerciseName)
+        var results: [(WorkoutExercise, WeightUnit, Date)] = []
+        for workout in history.reversed() {
+            if excludeDeload && workout.isDeload { continue }
+            if let exercise = workout.exercises.first(where: { $0.exercise.lookupKey == key }) {
+                results.append((exercise, workout.weightUnit, workout.historyDate))
+                if results.count >= limit { break }
+            }
         }
-
-        // Find the average weight used in completed sets
-        let completedSets = lastEntry.exercise.sets.filter { $0.isCompleted }
-        guard !completedSets.isEmpty else { return nil }
-
-        let totalWeight = completedSets.compactMap { set -> Double? in
-            guard let weight = set.weight else { return nil }
-            return WeightUnit.convert(weight, from: lastEntry.unit, to: targetUnit)
-        }.reduce(0, +)
-        let avgWeight = totalWeight / Double(completedSets.count)
-
-        // Suggest 2.5-5% increase for progressive overload
-        let increase = avgWeight * 0.025 // 2.5% increase
-        let suggestedWeight = avgWeight + increase
-
-        // Round to valid weight for the equipment type
-        let equipment = lastEntry.exercise.exercise.equipment
-        return GymSettings.shared.roundToValidWeight(suggestedWeight, for: equipment)
+        return results
     }
 
-    /// Get suggested weight with equipment type specified (for when we know the equipment)
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double? {
-        let targetUnit = ActiveWorkoutManager.shared.activeWorkout?.weightUnit ?? GymSettings.shared.preferredWeightUnit
-        guard let lastEntry = getLastWorkoutEntryWith(exerciseName: exerciseName) else {
-            return nil
-        }
-
-        // Find the average weight used in completed sets
-        let completedSets = lastEntry.exercise.sets.filter { $0.isCompleted }
-        guard !completedSets.isEmpty else { return nil }
-
-        let totalWeight = completedSets.compactMap { set -> Double? in
-            guard let weight = set.weight else { return nil }
-            return WeightUnit.convert(weight, from: lastEntry.unit, to: targetUnit)
-        }.reduce(0, +)
-        let avgWeight = totalWeight / Double(completedSets.count)
-
-        // Suggest 2.5-5% increase for progressive overload
-        let increase = avgWeight * 0.025 // 2.5% increase
-        let suggestedWeight = avgWeight + increase
-
-        // Round to valid weight for the equipment type
-        return GymSettings.shared.roundToValidWeight(suggestedWeight, for: equipment)
-    }
-
-    /// Get workout statistics
     func getWorkoutStats() -> WorkoutStats {
-        let history = getWorkoutHistory()
         let completed = history.filter { $0.isCompleted }
         let displayUnit = GymSettings.shared.preferredWeightUnit
 
-        let totalWorkouts = completed.count
         let totalVolume = completed.reduce(0.0) { total, workout in
             total + WeightUnit.convert(workout.totalVolume, from: workout.weightUnit, to: displayUnit)
         }
 
-        // Calculate this week's workouts
         let calendar = Calendar.current
-        guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: Date())) else {
-            // Fallback: use last 7 days if calendar calculation fails
-            let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 60 * 60)
-            let thisWeek = completed.filter { $0.completedAt ?? Date.distantPast >= sevenDaysAgo }
-            return WorkoutStats(
-                totalWorkouts: totalWorkouts,
-                totalVolume: totalVolume,
-                workoutsThisWeek: thisWeek.count,
-                averageWorkoutDuration: calculateAverageDuration(completed),
-                weightUnit: displayUnit
-            )
-        }
+        let weekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start
+            ?? Date().addingTimeInterval(-7 * 24 * 60 * 60)
+        let thisWeek = completed.filter { ($0.completedAt ?? .distantPast) >= weekStart }
 
-        let thisWeek = completed.filter { $0.completedAt ?? Date.distantPast >= weekStart }
+        let durations = completed.compactMap(\.duration).filter { $0 > 0 }
+        let averageDuration = durations.isEmpty ? 0 : durations.reduce(0, +) / Double(durations.count)
 
         return WorkoutStats(
-            totalWorkouts: totalWorkouts,
+            totalWorkouts: completed.count,
             totalVolume: totalVolume,
             workoutsThisWeek: thisWeek.count,
-            averageWorkoutDuration: calculateAverageDuration(completed),
+            averageWorkoutDuration: averageDuration,
             weightUnit: displayUnit
         )
     }
 
-    private func calculateAverageDuration(_ workouts: [Workout]) -> TimeInterval {
-        let durations = workouts.compactMap { $0.duration }
-        guard !durations.isEmpty else { return 0 }
-        return durations.reduce(0, +) / Double(durations.count)
-    }
+    // MARK: - Export
 
-    /// Clear all workout history (for testing/reset)
-    func clearHistory() {
-        UserDefaults.standard.removeObject(forKey: workoutHistoryKey)
-    }
-
-    /// Export all workout history as JSON
     func exportHistoryAsJSON() -> Data? {
-        let history = getWorkoutHistory()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return try? encoder.encode(history)
     }
 
-    /// Export all workout history as CSV
     func exportHistoryAsCSV() -> String {
-        let history = getWorkoutHistory()
         var csv = "Workout Name,Date,Exercise,Set,Set Type,Target Reps,Actual Reps,Weight,Target Duration,Actual Duration,Weight Unit,Completed\n"
 
         for workout in history {
@@ -194,22 +162,33 @@ class WorkoutDataManager {
             for exercise in workout.exercises {
                 for set in exercise.sets {
                     let completed = set.isCompleted ? "Yes" : "No"
-                    let setType = set.setType.rawValue
+                    var fields = [
+                        Self.csvField(workout.name),
+                        dateStr,
+                        Self.csvField(exercise.exercise.name),
+                        String(set.setNumber),
+                        Self.csvField(set.setType.rawValue)
+                    ]
 
-                    // Handle timed sets differently
                     if set.setType == .timed, let config = set.timedSetConfig {
-                        let targetDuration = formatDurationForCSV(config.targetDuration)
-                        let actualDuration = config.actualDuration.map { formatDurationForCSV($0) } ?? "N/A"
-                        let weight = config.addedWeight.map { formatWeightForCSV($0, unit: workout.weightUnit) } ?? "N/A"
-
-                        csv += "\"\(workout.name)\",\(dateStr),\"\(exercise.exercise.name)\",\(set.setNumber),\(setType),N/A,N/A,\(weight),\(targetDuration),\(actualDuration),\(unit),\(completed)\n"
+                        fields += [
+                            "N/A",
+                            "N/A",
+                            config.addedWeight.map { WeightConverter.format($0, unit: workout.weightUnit, includeUnit: false) } ?? "N/A",
+                            String(format: "%.0f", config.targetDuration),
+                            config.actualDuration.map { String(format: "%.0f", $0) } ?? "N/A"
+                        ]
                     } else {
-                        // Standard rep-based sets
-                        let weight = set.weight.map { formatWeightForCSV($0, unit: workout.weightUnit) } ?? "N/A"
-                        let actualReps = set.actualReps.map { String($0) } ?? "N/A"
-
-                        csv += "\"\(workout.name)\",\(dateStr),\"\(exercise.exercise.name)\",\(set.setNumber),\(setType),\(set.targetReps),\(actualReps),\(weight),N/A,N/A,\(unit),\(completed)\n"
+                        fields += [
+                            String(set.targetReps),
+                            set.actualReps.map(String.init) ?? "N/A",
+                            set.weight.map { WeightConverter.format($0, unit: workout.weightUnit, includeUnit: false) } ?? "N/A",
+                            "N/A",
+                            "N/A"
+                        ]
                     }
+                    fields += [unit, completed]
+                    csv += fields.joined(separator: ",") + "\n"
                 }
             }
         }
@@ -217,45 +196,9 @@ class WorkoutDataManager {
         return csv
     }
 
-    /// Format duration in seconds for CSV export
-    private func formatDurationForCSV(_ seconds: TimeInterval) -> String {
-        return String(format: "%.0f", seconds)
-    }
-
-    /// Format weight for CSV export (preserves decimals when present)
-    private func formatWeightForCSV(_ weight: Double, unit: WeightUnit) -> String {
-        WeightConverter.format(weight, unit: unit, includeUnit: false)
-    }
-
-    /// Get workout by ID
-    func getWorkout(byId id: UUID) -> Workout? {
-        return getWorkoutHistory().first { $0.id == id }
-    }
-
-    /// Delete a workout by ID
-    func deleteWorkout(byId id: UUID) {
-        var history = getWorkoutHistory()
-        history.removeAll { $0.id == id }
-        CloudSyncManager.shared.saveWorkoutHistory(history)
-    }
-
-    /// Delete multiple workouts by IDs
-    func deleteWorkouts(byIds ids: Set<UUID>) {
-        var history = getWorkoutHistory()
-        history.removeAll { ids.contains($0.id) }
-        CloudSyncManager.shared.saveWorkoutHistory(history)
-    }
-
-    /// Update an existing workout in history
-    /// This replaces the workout with matching ID with the updated version
-    func updateWorkout(_ workout: Workout) {
-        var history = getWorkoutHistory()
-
-        // Find and replace the workout
-        if let index = history.firstIndex(where: { $0.id == workout.id }) {
-            history[index] = workout
-            CloudSyncManager.shared.saveWorkoutHistory(history)
-        }
+    /// Quotes a CSV field and escapes embedded quotes per RFC 4180.
+    static func csvField(_ value: String) -> String {
+        "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }
 
@@ -265,6 +208,20 @@ struct WorkoutStats {
     let workoutsThisWeek: Int
     let averageWorkoutDuration: TimeInterval
     let weightUnit: WeightUnit
+}
+
+extension Workout {
+    /// Date a workout belongs to in history.
+    var historyDate: Date {
+        completedAt ?? startedAt ?? createdAt
+    }
+
+    static func chronologicalOrder(_ lhs: Workout, _ rhs: Workout) -> Bool {
+        if lhs.historyDate != rhs.historyDate {
+            return lhs.historyDate < rhs.historyDate
+        }
+        return lhs.id.uuidString < rhs.id.uuidString
+    }
 }
 
 // MARK: - Workout Personal Records
@@ -301,79 +258,51 @@ struct WorkoutPR: Identifiable {
 }
 
 extension WorkoutDataManager {
-    /// Detect personal records achieved in a workout
-    /// Only compares against non-deload workouts
+    /// Detect personal records achieved in a workout, compared against earlier non-deload workouts.
     func detectWorkoutPRs(in workout: Workout) -> [WorkoutPR] {
-        // Don't detect PRs for deload workouts
         guard !workout.isDeload else { return [] }
 
-        var prs: [WorkoutPR] = []
-        let history = getWorkoutHistory().filter { !$0.isDeload && $0.id != workout.id }
-
+        let earlier = history.filter {
+            !$0.isDeload && $0.id != workout.id && $0.historyDate < workout.historyDate
+        }
         let currentUnit = workout.weightUnit
+        var prs: [WorkoutPR] = []
 
         for workoutExercise in workout.exercises {
-            let exerciseName = workoutExercise.exercise.name
-            let completedSets = workoutExercise.sets.filter { $0.isCompleted }
-
+            let key = workoutExercise.exercise.lookupKey
+            let completedSets = workoutExercise.sets.filter { $0.isCompleted && $0.setType != .warmup }
             guard !completedSets.isEmpty else { continue }
 
-            // Get historical data for this exercise, preserving each workout's unit
-            let historicalExercisesWithUnit = history.flatMap { historicalWorkout in
-                historicalWorkout.exercises
-                    .filter { $0.exercise.name == exerciseName }
-                    .map { (exercise: $0, unit: historicalWorkout.weightUnit) }
+            let previous = earlier.flatMap { historical in
+                historical.exercises
+                    .filter { $0.exercise.lookupKey == key }
+                    .map { (exercise: $0, unit: historical.weightUnit) }
             }
 
-            // Check for weight PR (heaviest single set)
-            if let maxWeight = completedSets.compactMap({ $0.weight }).max() {
-                let previousMaxWeight = historicalExercisesWithUnit.flatMap { entry in
+            if let maxWeight = completedSets.compactMap(\.weight).max(), maxWeight > 0 {
+                let previousMax = previous.flatMap { entry in
                     entry.exercise.sets
-                        .filter { $0.isCompleted }
-                        .compactMap { set -> Double? in
-                            guard let w = set.weight else { return nil }
-                            return WeightUnit.convert(w, from: entry.unit, to: currentUnit)
-                        }
+                        .filter { $0.isCompleted && $0.setType != .warmup }
+                        .compactMap { $0.weight.map { WeightUnit.convert($0, from: entry.unit, to: currentUnit) } }
                 }.max()
 
-                if let prev = previousMaxWeight {
-                    if maxWeight > prev {
-                        prs.append(WorkoutPR(
-                            exerciseName: exerciseName,
-                            type: .weight,
-                            newValue: maxWeight,
-                            previousValue: prev
-                        ))
+                if let previousMax {
+                    if maxWeight > previousMax + 0.01 {
+                        prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .weight, newValue: maxWeight, previousValue: previousMax))
                     }
-                } else if maxWeight > 0 {
-                    // First time doing this exercise with weight
-                    prs.append(WorkoutPR(
-                        exerciseName: exerciseName,
-                        type: .weight,
-                        newValue: maxWeight,
-                        previousValue: nil
-                    ))
+                } else {
+                    prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .weight, newValue: maxWeight, previousValue: nil))
                 }
             }
 
-            // Check for volume PR (total volume for this exercise)
-            let exerciseVolume = workoutExercise.totalVolume
-            if exerciseVolume > 0 {
-                let previousMaxVolume = historicalExercisesWithUnit.map { entry in
-                    WeightUnit.convert(entry.exercise.totalVolume, from: entry.unit, to: currentUnit)
+            let volume = workoutExercise.totalVolume
+            if volume > 0 {
+                let previousMaxVolume = previous.map {
+                    WeightUnit.convert($0.exercise.totalVolume, from: $0.unit, to: currentUnit)
                 }.max()
-
-                if let prev = previousMaxVolume {
-                    if exerciseVolume > prev {
-                        prs.append(WorkoutPR(
-                            exerciseName: exerciseName,
-                            type: .volume,
-                            newValue: exerciseVolume,
-                            previousValue: prev
-                        ))
-                    }
+                if let previousMaxVolume, volume > previousMaxVolume + 0.01 {
+                    prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .volume, newValue: volume, previousValue: previousMaxVolume))
                 }
-                // Don't add volume PR for first-time exercises (weight PR is enough)
             }
         }
 

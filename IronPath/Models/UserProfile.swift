@@ -8,6 +8,8 @@ struct UserProfile: Codable, Identifiable {
     var goals: Set<FitnessGoal>
     var availableEquipment: Set<Equipment>
     var workoutPreferences: WorkoutPreferences
+    /// Bodyweight in kilograms, used for calorie estimates.
+    var bodyweightKg: Double?
     var createdAt: Date
     var updatedAt: Date
 
@@ -18,6 +20,7 @@ struct UserProfile: Codable, Identifiable {
         goals: Set<FitnessGoal>,
         availableEquipment: Set<Equipment>,
         workoutPreferences: WorkoutPreferences = WorkoutPreferences(),
+        bodyweightKg: Double? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -27,8 +30,26 @@ struct UserProfile: Codable, Identifiable {
         self.goals = goals
         self.availableEquipment = availableEquipment
         self.workoutPreferences = workoutPreferences
+        self.bodyweightKg = bodyweightKg
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, fitnessLevel, goals, availableEquipment, workoutPreferences, bodyweightKg, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        fitnessLevel = try container.decodeIfPresent(FitnessLevel.self, forKey: .fitnessLevel) ?? .intermediate
+        goals = try container.decodeLenientSet(FitnessGoal.self, forKey: .goals) ?? [.hypertrophy]
+        availableEquipment = try container.decodeLenientSet(Equipment.self, forKey: .availableEquipment) ?? Set(Equipment.allCases)
+        workoutPreferences = (try? container.decodeIfPresent(WorkoutPreferences.self, forKey: .workoutPreferences)) ?? WorkoutPreferences()
+        bodyweightKg = try? container.decodeIfPresent(Double.self, forKey: .bodyweightKg)
+        createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        updatedAt = (try? container.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? Date()
     }
 }
 
@@ -200,7 +221,7 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
         }
     }
 
-    /// Parse equipment from a string, with fuzzy matching for Claude API responses
+    /// Parse equipment from a string, with fuzzy matching for imported or free-form names
     static func fromString(_ string: String) -> Equipment {
         let lowercased = string.lowercased().trimmingCharacters(in: .whitespaces)
 
@@ -209,7 +230,7 @@ enum Equipment: String, Codable, CaseIterable, Hashable {
             return match
         }
 
-        // Map common variations from Claude responses to equipment types
+        // Map common name variations to equipment types
         switch lowercased {
         case "barbell", "bb":
             return .barbell
@@ -326,12 +347,29 @@ struct WorkoutPreferences: Codable {
         self.workoutSplit = workoutSplit
         self.advancedTechniqueSettings = advancedTechniqueSettings
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case preferredWorkoutDuration, workoutsPerWeek, preferredRestTime, avoidInjuries
+        case trainingStyle, workoutSplit, advancedTechniqueSettings
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        preferredWorkoutDuration = try container.decodeIfPresent(Int.self, forKey: .preferredWorkoutDuration) ?? 60
+        workoutsPerWeek = try container.decodeIfPresent(Int.self, forKey: .workoutsPerWeek) ?? 3
+        preferredRestTime = try container.decodeIfPresent(Int.self, forKey: .preferredRestTime) ?? 90
+        avoidInjuries = (try? container.decodeIfPresent([String].self, forKey: .avoidInjuries)) ?? []
+        trainingStyle = try container.decodeIfPresent(TrainingStyle.self, forKey: .trainingStyle) ?? .hypertrophy
+        workoutSplit = try container.decodeIfPresent(WorkoutSplit.self, forKey: .workoutSplit) ?? .pushPullLegs
+        advancedTechniqueSettings = (try? container.decodeIfPresent(AdvancedTechniqueSettings.self, forKey: .advancedTechniqueSettings))
+            ?? AdvancedTechniqueSettings()
+    }
 }
 
 // MARK: - Advanced Training Technique Settings
 
-/// Global settings for how AI should handle advanced training techniques
-struct AdvancedTechniqueSettings: Codable, Equatable {
+/// Global settings for how generated workouts use advanced training techniques
+struct AdvancedTechniqueSettings: Codable, Hashable {
     /// Mode for warmup sets
     var warmupSetMode: TechniqueRequirementMode
 
@@ -376,64 +414,7 @@ struct AdvancedTechniqueSettings: Codable, Equatable {
     }
 }
 
-// MARK: - Per-Workout Generation Options
-
-/// Options for a single workout generation request
-struct WorkoutGenerationOptions: Codable, Equatable {
-    /// Requirement mode for warmup sets
-    var warmupSetMode: TechniqueRequirementMode
-
-    /// Requirement mode for drop sets
-    var dropSetMode: TechniqueRequirementMode
-
-    /// Requirement mode for rest-pause sets
-    var restPauseMode: TechniqueRequirementMode
-
-    /// Requirement mode for supersets/circuits
-    var supersetMode: TechniqueRequirementMode
-
-    init(
-        warmupSetMode: TechniqueRequirementMode = .allowed,
-        dropSetMode: TechniqueRequirementMode = .allowed,
-        restPauseMode: TechniqueRequirementMode = .allowed,
-        supersetMode: TechniqueRequirementMode = .allowed
-    ) {
-        self.warmupSetMode = warmupSetMode
-        self.dropSetMode = dropSetMode
-        self.restPauseMode = restPauseMode
-        self.supersetMode = supersetMode
-    }
-
-    /// Apply global settings - combine per-workout options with global profile settings
-    func applying(globalSettings: AdvancedTechniqueSettings) -> WorkoutGenerationOptions {
-        WorkoutGenerationOptions(
-            warmupSetMode: effectiveMode(perWorkout: warmupSetMode, global: globalSettings.warmupSetMode),
-            dropSetMode: effectiveMode(perWorkout: dropSetMode, global: globalSettings.dropSetMode),
-            restPauseMode: effectiveMode(perWorkout: restPauseMode, global: globalSettings.restPauseSetMode),
-            supersetMode: effectiveMode(perWorkout: supersetMode, global: globalSettings.supersetMode)
-        )
-    }
-
-    /// Determines the effective mode based on global and per-workout settings
-    /// - Global "required" always wins (user wants this on all workouts)
-    /// - Global "disabled" always wins (user never wants this)
-    /// - Global "allowed" defers to per-workout setting
-    private func effectiveMode(perWorkout: TechniqueRequirementMode, global: TechniqueRequirementMode) -> TechniqueRequirementMode {
-        switch global {
-        case .required:
-            // Global required = always required, can't be overridden
-            return .required
-        case .disabled:
-            // Global disabled = always disabled, can't be overridden
-            return .disabled
-        case .allowed:
-            // Global allowed = defer to per-workout setting
-            return perWorkout
-        }
-    }
-}
-
-/// How a technique should be handled in workout generation
+/// How a technique is used in generated workouts
 enum TechniqueRequirementMode: String, Codable, CaseIterable, Equatable, RawRepresentable {
     case disabled = "Disabled"
     case allowed = "Allowed"
@@ -442,11 +423,11 @@ enum TechniqueRequirementMode: String, Codable, CaseIterable, Equatable, RawRepr
     var description: String {
         switch self {
         case .disabled:
-            return "AI will not include this technique"
+            return "Never added to generated workouts"
         case .allowed:
-            return "AI may include if appropriate"
+            return "Added where the program calls for it"
         case .required:
-            return "AI must include this technique"
+            return "Always added where it applies"
         }
     }
 

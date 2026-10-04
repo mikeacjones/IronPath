@@ -74,12 +74,7 @@ struct AdvancedSetRowView: View {
         self.isFirstIncompleteSet = isFirstIncompleteSet
         self.weightUnit = weightUnit
 
-        let suggestedWeight = WorkoutDataManager.shared.getSuggestedWeight(
-            for: exerciseName,
-            targetReps: set.targetReps
-        )
-
-        _weight = State(initialValue: set.weight.map { formatWeight($0) } ?? suggestedWeight.map { formatWeight($0) } ?? "")
+        _weight = State(initialValue: set.weight.map { formatWeight($0) } ?? "")
         _reps = State(initialValue: isPendingWorkout ? String(set.targetReps) : (set.actualReps.map { String($0) } ?? String(set.targetReps)))
         _isCompleted = State(initialValue: set.isCompleted)
     }
@@ -231,6 +226,9 @@ struct AdvancedSetRowView: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(borderColor, lineWidth: borderWidth)
         )
+        .onChange(of: set.isCompleted) { _, completed in
+            isCompleted = completed
+        }
         .onChange(of: set.weight) { _, newWeight in
             if !isCompleted, let newWeight = newWeight {
                 let newWeightString = formatWeight(newWeight)

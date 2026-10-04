@@ -152,14 +152,16 @@ struct OnboardingView: View {
                 advancedTechniqueSettings: advancedSettings
             )
         )
-        appState.completeOnboarding(profile: profile)
-
         if var gymProfile = GymProfileManager.shared.activeProfile {
             gymProfile.name = gymName
             gymProfile.availableEquipment = selectedEquipment
             gymProfile.availableMachines = selectedMachines
             GymProfileManager.shared.updateProfile(gymProfile)
         }
+
+        // The plan reads equipment from the active gym, so the gym must be saved first.
+        dependencies.trainingPlanManager.createPlan(configuration: PlanConfiguration(profile: profile), profile: profile)
+        appState.completeOnboarding(profile: profile)
     }
 }
 

@@ -6,117 +6,87 @@ import SwiftUI
 final class ExerciseReplacementViewModelTests: XCTestCase {
 
     var sut: ExerciseReplacementViewModel!
-    var mockAIProviderManager: MockAIProviderManager!
     var mockSimilarityService: MockExerciseSimilarityService!
     var mockGymProfileManager: MockGymProfileManager!
+    var preferences: [String: ExerciseSuggestionPreference] = [:]
+    var loadSuggestions: [String: LoadPrescription] = [:]
 
     override func setUp() async throws {
-        mockAIProviderManager = MockAIProviderManager()
         mockSimilarityService = MockExerciseSimilarityService()
         mockGymProfileManager = MockGymProfileManager()
-
-        // Add a default gym profile
         mockGymProfileManager.addProfile(TestData.sampleGymProfile)
+        preferences = [:]
+        loadSuggestions = [:]
 
         sut = ExerciseReplacementViewModel(
-            aiProviderManager: mockAIProviderManager,
             similarityService: mockSimilarityService,
             gymProfileManager: mockGymProfileManager,
+            preferenceProvider: { [unowned self] in self.preferences[$0] ?? .normal },
+            loadSuggestion: { [unowned self] in self.loadSuggestions[$0.name] },
             exerciseCountProvider: { 100 }
         )
     }
 
     override func tearDown() async throws {
         sut = nil
-        mockAIProviderManager = nil
         mockSimilarityService = nil
         mockGymProfileManager = nil
     }
 
-    // MARK: - Initialization Tests
+    // MARK: - Initialization
 
     func testInit_StartsWithNoExerciseToReplace() {
         XCTAssertNil(sut.exerciseToReplace)
-    }
-
-    func testInit_StartsWithEmptyReplacementNotes() {
-        XCTAssertEqual(sut.replacementNotes, "")
-    }
-
-    func testInit_StartsNotLoading() {
-        XCTAssertFalse(sut.isLoading)
     }
 
     func testTotalExerciseCount_ReturnsProviderValue() {
         XCTAssertEqual(sut.totalExerciseCount, 100)
     }
 
-    // MARK: - Initiate Replacement Tests
+    // MARK: - Initiate / Cancel
 
     func testInitiateReplacement_SetsExerciseToReplace() {
         let exercise = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-
         sut.initiateReplacement(for: exercise)
-
         XCTAssertEqual(sut.exerciseToReplace?.id, exercise.id)
     }
 
-    func testInitiateReplacement_ClearsReplacementNotes() {
-        sut.replacementNotes = "Previous notes"
-
+    func testInitiateReplacement_ClearsSearchText() {
+        sut.searchText = "Previous"
         sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
-
-        XCTAssertEqual(sut.replacementNotes, "")
-    }
-
-    func testInitiateReplacement_ClearsError() {
-        sut.error = "Previous error"
-
-        sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
-
-        XCTAssertNil(sut.error)
+        XCTAssertEqual(sut.searchText, "")
     }
 
     func testInitiateReplacement_LoadsSimilaritySuggestions() {
-        let suggestions = [
-            (TestData.squat, 0.8),
-            (TestData.latPulldown, 0.6)
-        ]
-        mockSimilarityService.suggestionsToReturn = suggestions
-
+        mockSimilarityService.suggestionsToReturn = [(TestData.squat, 0.8), (TestData.latPulldown, 0.6)]
         sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
-
         XCTAssertEqual(sut.similaritySuggestions.count, 2)
     }
 
-    // MARK: - Cancel Replacement Tests
-
-    func testCancelReplacement_ClearsExerciseToReplace() {
-        sut.exerciseToReplace = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-
-        sut.cancelReplacement()
-
-        XCTAssertNil(sut.exerciseToReplace)
+    func testSuggestions_ExcludeBlockedExercises() {
+        preferences[TestData.squat.name] = .doNotSuggest
+        mockSimilarityService.suggestionsToReturn = [(TestData.squat, 0.9), (TestData.latPulldown, 0.6)]
+        sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
+        XCTAssertEqual(sut.similaritySuggestions.map(\.0.name), [TestData.latPulldown.name])
     }
 
-    func testCancelReplacement_ClearsReplacementNotes() {
-        sut.replacementNotes = "Some notes"
-
-        sut.cancelReplacement()
-
-        XCTAssertEqual(sut.replacementNotes, "")
+    func testSuggestions_PreferenceNudgesOrder() {
+        preferences[TestData.latPulldown.name] = .preferMore
+        preferences[TestData.squat.name] = .preferLess
+        mockSimilarityService.suggestionsToReturn = [(TestData.squat, 0.75), (TestData.latPulldown, 0.7)]
+        sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
+        XCTAssertEqual(sut.similaritySuggestions.first?.0.name, TestData.latPulldown.name)
     }
 
-    func testCancelReplacement_ClearsSuggestions() {
+    func testCancelReplacement_ClearsState() {
         mockSimilarityService.suggestionsToReturn = [(TestData.squat, 0.8)]
         sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
-
         sut.cancelReplacement()
-
+        XCTAssertNil(sut.exerciseToReplace)
         XCTAssertTrue(sut.similaritySuggestions.isEmpty)
     }
 
-    // MARK: - Quick Replacement Tests
+    // MARK: - Quick Replace
 
     func testQuickReplace_CallsOnReplacementCallback() {
         var replacedOld: WorkoutExercise?
@@ -125,21 +95,19 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
             replacedOld = old
             replacedNew = new
         }
-
-        let originalExercise = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-        sut.exerciseToReplace = originalExercise
+        let original = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
+        sut.exerciseToReplace = original
 
         sut.quickReplace(with: TestData.squat)
 
-        XCTAssertEqual(replacedOld?.id, originalExercise.id)
+        XCTAssertEqual(replacedOld?.id, original.id)
         XCTAssertEqual(replacedNew?.exercise.name, TestData.squat.name)
     }
 
-    func testQuickReplace_PreservesSetsStructure() {
+    func testQuickReplace_KeepsWorkingSetCountAndDropsOldLoad() {
         var replacement: WorkoutExercise?
         sut.onReplacement = { _, new in replacement = new }
-
-        let originalExercise = TestData.workoutExercise(
+        sut.exerciseToReplace = TestData.workoutExercise(
             exercise: TestData.benchPress,
             orderIndex: 0,
             sets: [
@@ -148,20 +116,34 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
                 TestData.standardSet(number: 3, targetReps: 8, weight: 135)
             ]
         )
-        sut.exerciseToReplace = originalExercise
 
         sut.quickReplace(with: TestData.squat)
 
         XCTAssertEqual(replacement?.sets.count, 3)
         XCTAssertEqual(replacement?.sets[0].targetReps, 8)
+        XCTAssertNil(replacement?.sets[0].weight, "Bench load must not carry over to squat")
+    }
+
+    func testQuickReplace_UsesNewExerciseSuggestion() {
+        loadSuggestions[TestData.squat.name] = LoadPrescription(weight: 225, reps: 6, note: "Add a rep")
+        var replacement: WorkoutExercise?
+        sut.onReplacement = { _, new in replacement = new }
+        sut.exerciseToReplace = TestData.workoutExercise(
+            exercise: TestData.benchPress,
+            orderIndex: 0,
+            sets: [TestData.standardSet(number: 1, targetReps: 8, weight: 135)]
+        )
+
+        sut.quickReplace(with: TestData.squat)
+
+        XCTAssertEqual(replacement?.sets.first?.weight, 225)
+        XCTAssertEqual(replacement?.sets.first?.targetReps, 6)
     }
 
     func testQuickReplace_PreservesOrderIndex() {
         var replacement: WorkoutExercise?
         sut.onReplacement = { _, new in replacement = new }
-
-        let originalExercise = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 5)
-        sut.exerciseToReplace = originalExercise
+        sut.exerciseToReplace = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 5)
 
         sut.quickReplace(with: TestData.squat)
 
@@ -170,84 +152,27 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
 
     func testQuickReplace_ClearsState() {
         sut.exerciseToReplace = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-        sut.replacementNotes = "Notes"
         mockSimilarityService.suggestionsToReturn = [(TestData.squat, 0.8)]
         sut.loadSimilaritySuggestions()
 
         sut.quickReplace(with: TestData.squat)
 
         XCTAssertNil(sut.exerciseToReplace)
-        XCTAssertEqual(sut.replacementNotes, "")
         XCTAssertTrue(sut.similaritySuggestions.isEmpty)
     }
 
-    // MARK: - Top Suggestions Tests
+    // MARK: - Helpers
 
-    func testTopSuggestions_ReturnsMaxFive() {
-        let manySuggestions = (0..<10).map { i in
-            (TestData.benchPress, Double(i) / 10)
-        }
-        mockSimilarityService.suggestionsToReturn = manySuggestions
-
+    func testTopSuggestions_CapsAtEight() {
+        mockSimilarityService.suggestionsToReturn = (0..<10).map { (TestData.benchPress, Double($0) / 10) }
         sut.initiateReplacement(for: TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0))
-
-        XCTAssertEqual(sut.topSuggestions.count, 5)
+        XCTAssertEqual(sut.topSuggestions.count, 8)
     }
 
-    // MARK: - Similarity Color Tests
-
-    func testSimilarityColor_HighScore_ReturnsGreen() {
-        let color = sut.similarityColor(for: 0.85)
-        XCTAssertEqual(color, .green)
-    }
-
-    func testSimilarityColor_MediumHighScore_ReturnsBlue() {
-        let color = sut.similarityColor(for: 0.7)
-        XCTAssertEqual(color, .blue)
-    }
-
-    func testSimilarityColor_MediumScore_ReturnsOrange() {
-        let color = sut.similarityColor(for: 0.5)
-        XCTAssertEqual(color, .orange)
-    }
-
-    func testSimilarityColor_LowScore_ReturnsGray() {
-        let color = sut.similarityColor(for: 0.3)
-        XCTAssertEqual(color, .gray)
-    }
-
-    // MARK: - AI Replacement Tests
-
-    func testRequestAIReplacement_WithMissingData_SetsError() async {
-        // Don't configure - no exerciseToReplace, userProfile, or workout
-        sut.configure(userProfile: nil, currentWorkout: nil, currentWorkoutExercises: [])
-
-        await sut.requestAIReplacement()
-
-        XCTAssertNotNil(sut.error)
-        XCTAssertTrue(sut.showError)
-    }
-
-    func testRequestAIReplacement_SetsLoadingState() async {
-        let exercise = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-        sut.exerciseToReplace = exercise
-        sut.configure(
-            userProfile: TestData.sampleUserProfile,
-            currentWorkout: TestData.sampleWorkout,
-            currentWorkoutExercises: []
-        )
-
-        // Start the request but don't wait
-        let task = Task {
-            await sut.requestAIReplacement()
-        }
-
-        // Give it a moment to set loading state
-        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms
-
-        // Loading should be true during the request
-        // (Note: This is a timing-dependent test)
-
-        await task.value // Wait for completion
+    func testSimilarityColor() {
+        XCTAssertEqual(sut.similarityColor(for: 0.85), .green)
+        XCTAssertEqual(sut.similarityColor(for: 0.7), .blue)
+        XCTAssertEqual(sut.similarityColor(for: 0.5), .orange)
+        XCTAssertEqual(sut.similarityColor(for: 0.3), .gray)
     }
 }

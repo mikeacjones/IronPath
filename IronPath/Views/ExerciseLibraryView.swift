@@ -345,9 +345,9 @@ struct ExercisePreferencePickerView: View {
         case .normal:
             return "This exercise will be suggested based on your workout type and goals."
         case .preferMore:
-            return "Your AI will prioritize including this exercise in your workouts."
+            return "Plans will pick this exercise first when it fits the session."
         case .preferLess:
-            return "Your AI will avoid this exercise unless you specifically request it."
+            return "Plans will skip this exercise unless nothing else fits."
         case .doNotSuggest:
             return "This exercise will never be included in generated workouts."
         }

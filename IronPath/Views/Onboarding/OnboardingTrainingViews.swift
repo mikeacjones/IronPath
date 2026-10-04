@@ -110,7 +110,7 @@ struct AdvancedTechniquesStep: View {
                 .font(.title)
                 .fontWeight(.bold)
 
-            Text("Configure advanced training techniques for AI-generated workouts")
+            Text("Choose which intensity techniques your plan can use")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

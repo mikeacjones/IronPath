@@ -1,62 +1,5 @@
 import SwiftUI
 
-// MARK: - AI Provider Section
-
-struct AIProviderSection: View {
-    @State private var providerManager = AIProviderManager.shared
-
-    var body: some View {
-        Section {
-            NavigationLink {
-                AIConfigurationView()
-            } label: {
-                HStack {
-                    Label("AI Configuration", systemImage: "cpu")
-                    Spacer()
-                    providerStatus
-                    providerStatusIcon
-                }
-            }
-        } header: {
-            Text("AI Provider")
-        } footer: {
-            Text(footerText)
-        }
-    }
-
-    private var providerStatus: some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text(providerManager.currentProvider.displayName)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if providerManager.isConfigured {
-                Text(providerManager.selectedModel?.displayName ?? "")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var providerStatusIcon: some View {
-        if providerManager.isConfigured {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        } else {
-            Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(.orange)
-        }
-    }
-
-    private var footerText: String {
-        if providerManager.isConfigured {
-            return "Using \(providerManager.currentProvider.displayName) for workout generation."
-        } else {
-            return "Configure an AI provider to generate personalized workouts."
-        }
-    }
-}
-
 // MARK: - App Settings Section
 
 struct AppSettingsSection: View {
@@ -72,8 +15,8 @@ struct AppSettingsSection: View {
                 Label("Show Form Tips", systemImage: "lightbulb")
             }
 
-            Toggle(isOn: $appSettings.showAIWorkoutSummary) {
-                Label("AI Workout Summary", systemImage: "text.bubble")
+            Toggle(isOn: $appSettings.showWorkoutSummary) {
+                Label("Workout Summary", systemImage: "text.bubble")
             }
         } header: {
             Text("App Settings")
@@ -197,16 +140,12 @@ struct DataManagementSection: View {
         .alert("Clear All Data?", isPresented: $showingResetConfirmation) {
             Button("Clear All Data", role: .destructive) {
                 Task {
-                    await CloudSyncManager.shared.clearAllData()
-                    await MainActor.run {
-                        appState.isOnboarded = false
-                        appState.userProfile = nil
-                    }
+                    await AppDataReset.clearAll(appState: appState)
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will permanently delete ALL app data including workout history, profile, gym settings, and API keys from this device and iCloud. This action cannot be undone.")
+            Text("This permanently deletes all workout history, plans, your profile, gym settings, and custom exercises from this device and iCloud. This can't be undone.")
         }
     }
 }

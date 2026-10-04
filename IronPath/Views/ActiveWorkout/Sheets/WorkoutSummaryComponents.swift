@@ -188,52 +188,28 @@ struct SummaryStatsGrid: View {
     }
 }
 
-// MARK: - AI Summary Section
+// MARK: - Workout Summary Section
 
-/// AI-generated workout summary section
-struct AISummarySection: View {
-    let aiSummary: String?
-    let isGeneratingAISummary: Bool
+struct WorkoutSummarySection: View {
+    let summary: String
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "text.bubble")
-                    .foregroundStyle(.blue)
-                Text("AI Summary")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.horizontal)
-
-            if isGeneratingAISummary {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Generating summary...")
-                        .foregroundStyle(.secondary)
-                }
-                .padding()
-                .frame(maxWidth: .infinity)
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(12)
-                .padding(.horizontal)
-            } else if let summary = aiSummary {
-                Text(summary)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground))
-                    .cornerRadius(12)
-                    .padding(.horizontal)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Summary", systemImage: "text.bubble")
+                .font(.headline)
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal)
     }
 }
 
-// MARK: - Personal Records Section
-
-/// Section displaying personal records achieved
 struct PersonalRecordsSection: View {
     let workoutPRs: [WorkoutPR]
     let weightUnit: WeightUnit

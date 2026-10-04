@@ -24,12 +24,6 @@ protocol WorkoutDataManaging: AnyObject, Sendable {
     /// Get the most recent workout containing a specific exercise
     func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool) -> WorkoutExercise?
 
-    /// Get suggested weight for progressive overload
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double?
-
-    /// Get suggested weight with equipment type specified
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double?
-
     /// Get workout statistics
     func getWorkoutStats() -> WorkoutStats
 
@@ -98,23 +92,6 @@ protocol PendingWorkoutManaging: AnyObject, Sendable {
 
     /// Clear the pending workout
     func clearPendingWorkout()
-}
-
-// MARK: - API Key Managing
-
-/// Protocol for managing API key storage
-protocol APIKeyManaging: Sendable {
-    /// Check if an API key is stored
-    var hasAPIKey: Bool { get }
-
-    /// Save the API key
-    func saveAPIKey(_ key: String)
-
-    /// Retrieve the stored API key
-    func getAPIKey() -> String?
-
-    /// Clear the stored API key
-    func clearAPIKey()
 }
 
 // MARK: - Gym Profile Managing
@@ -251,18 +228,6 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
     func cancelTimer()
 }
 
-// MARK: - AI Provider Managing
-
-/// Protocol for managing AI provider access
-@MainActor
-protocol AIProviderManaging: AnyObject, Sendable {
-    /// Get the currently selected provider
-    var currentProvider: AIProvider { get }
-
-    /// Check if the current provider is configured
-    var isConfigured: Bool { get }
-}
-
 // MARK: - Exercise Similarity Servicing
 
 /// Protocol for exercise similarity calculations
@@ -292,8 +257,8 @@ protocol AppSettingsProviding: AnyObject, Sendable {
     /// Whether to show form tips in exercise details
     var showFormTips: Bool { get }
 
-    /// Whether to show AI-generated workout summary
-    var showAIWorkoutSummary: Bool { get }
+    /// Whether to show the written summary after a workout
+    var showWorkoutSummary: Bool { get }
 }
 
 // MARK: - Exercise Preference Managing
@@ -312,9 +277,6 @@ protocol ExercisePreferenceManaging: AnyObject, Sendable {
 
     /// Get all exercises with non-normal preferences
     func getAllCustomPreferences() -> [ExercisePreferenceEntry]
-
-    /// Generate prompt text for AI to respect exercise preferences
-    func generatePreferencePrompt() -> String?
 }
 
 // MARK: - Gym Settings Providing
@@ -452,11 +414,9 @@ protocol EquipmentManaging: AnyObject, Sendable {
 extension WorkoutDataManager: WorkoutDataManaging {}
 extension ActiveWorkoutManager: ActiveWorkoutManaging {}
 extension PendingWorkoutManager: PendingWorkoutManaging {}
-extension APIKeyManager: APIKeyManaging {}
 extension GymProfileManager: GymProfileManaging {}
 extension RestTimerManager: RestTimerManaging {}
 extension ExerciseTimerManager: ExerciseTimerManaging {}
-extension AIProviderManager: AIProviderManaging {}
 extension ExerciseSimilarityService: ExerciseSimilarityServicing {}
 extension AppSettings: AppSettingsProviding {}
 extension ExercisePreferenceManager: ExercisePreferenceManaging {}

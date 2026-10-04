@@ -88,7 +88,7 @@ struct GymEquipmentSettingsView: View {
                 }
 
                 Section {
-                    Text("These settings are sent to your AI when generating workouts to ensure only achievable weights are suggested.")
+                    Text("Plans and suggestions round to the weights you can actually load with this equipment.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

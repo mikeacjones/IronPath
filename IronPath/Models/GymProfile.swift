@@ -149,26 +149,19 @@ struct GymProfile: Codable, Identifiable, Equatable {
             $0.converted(from: sourceUnit, to: targetUnit)
         }
 
-        dumbbellIncrement = Self.convertEquipmentWeight(dumbbellIncrement, from: sourceUnit, to: targetUnit)
-        dumbbellMinWeight = Self.convertEquipmentWeight(dumbbellMinWeight, from: sourceUnit, to: targetUnit)
-        dumbbellMaxWeight = Self.convertEquipmentWeight(dumbbellMaxWeight, from: sourceUnit, to: targetUnit)
+        // Min and max sit on the increment grid so the min...max stride lines up.
+        let increment = Self.defaultDumbbellIncrement(for: targetUnit)
+        dumbbellIncrement = increment
+        dumbbellMinWeight = max(increment, (WeightUnit.convert(dumbbellMinWeight, from: sourceUnit, to: targetUnit) / increment).rounded() * increment)
+        dumbbellMaxWeight = max(dumbbellMinWeight, (WeightUnit.convert(dumbbellMaxWeight, from: sourceUnit, to: targetUnit) / increment).rounded() * increment)
         availableDumbbells = availableDumbbells.map { dumbbells in
-            Set(dumbbells.map { Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit) })
+            let standard = GymSettings.standardDumbbells(for: targetUnit)
+            return Set(dumbbells.map { Self.snap(WeightUnit.convert($0, from: sourceUnit, to: targetUnit), to: standard) })
         }
 
-        defaultAvailablePlates = defaultAvailablePlates.map { plate in
-            AvailablePlate(
-                weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
-                count: plate.count
-            )
-        }
-        exercisePlateConfigs = exercisePlateConfigs.mapValues { plates in
-            plates.map { plate in
-                AvailablePlate(
-                    weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
-                    count: plate.count
-                )
-            }
+        defaultAvailablePlates = Self.convertPlates(defaultAvailablePlates, from: sourceUnit, to: targetUnit)
+        exercisePlateConfigs = exercisePlateConfigs.mapValues {
+            Self.convertPlates($0, from: sourceUnit, to: targetUnit)
         }
 
         if selectedBarWeight != GymSettings.customBarWeightTag {
@@ -191,8 +184,28 @@ struct GymProfile: Codable, Identifiable, Equatable {
         return (converted / increment).rounded() * increment
     }
 
-    static func == (lhs: GymProfile, rhs: GymProfile) -> Bool {
-        lhs.id == rhs.id
+    /// Nearest value from a list of real-world sizes (e.g. standard dumbbells).
+    static func snap(_ weight: Double, to options: [Double]) -> Double {
+        options.min { abs($0 - weight) < abs($1 - weight) } ?? weight
+    }
+
+    /// Maps plates onto the target unit's standard plate sizes, merging plates that land on the same size.
+    static func convertPlates(_ plates: [AvailablePlate], from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> [AvailablePlate] {
+        let standard = GymSettings.standardPlatesForUnit(targetUnit).map(\.weight)
+        var merged: [Double: Int] = [:]
+        var order: [Double] = []
+        for plate in plates {
+            let size = snap(WeightUnit.convert(plate.weight, from: sourceUnit, to: targetUnit), to: standard)
+            if merged[size] == nil {
+                order.append(size)
+                merged[size] = plate.count
+            } else if plate.count == 0 || merged[size] == 0 {
+                merged[size] = 0
+            } else {
+                merged[size, default: 0] += plate.count
+            }
+        }
+        return order.sorted(by: >).map { AvailablePlate(weight: $0, count: merged[$0] ?? 0) }
     }
 
     // Custom decoder to handle migration from older saved data without new properties
@@ -200,16 +213,17 @@ struct GymProfile: Codable, Identifiable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         id = try container.decode(UUID.self, forKey: .id)
-        name = try container.decode(String.self, forKey: .name)
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "My Gym"
         icon = try container.decodeIfPresent(String.self, forKey: .icon) ?? "dumbbell.fill"
-        availableEquipment = try container.decode(Set<Equipment>.self, forKey: .availableEquipment)
-        preferredWeightUnit = try container.decodeIfPresent(WeightUnit.self, forKey: .preferredWeightUnit) ?? .pounds
-        availableMachines = try container.decodeIfPresent(Set<SpecificMachine>.self, forKey: .availableMachines) ?? []
-        defaultCableConfig = try container.decode(CableMachineConfig.self, forKey: .defaultCableConfig)
-        cableMachineConfigs = try container.decodeIfPresent([String: CableMachineConfig].self, forKey: .cableMachineConfigs) ?? [:]
-        dumbbellIncrement = try container.decodeIfPresent(Double.self, forKey: .dumbbellIncrement) ?? 5.0
-        dumbbellMinWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMinWeight) ?? 5.0
-        dumbbellMaxWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMaxWeight) ?? 120.0
+        availableEquipment = try container.decodeLenientSet(Equipment.self, forKey: .availableEquipment) ?? Set(Equipment.allCases)
+        let unit = try container.decodeIfPresent(WeightUnit.self, forKey: .preferredWeightUnit) ?? .pounds
+        preferredWeightUnit = unit
+        availableMachines = try container.decodeLenientSet(SpecificMachine.self, forKey: .availableMachines) ?? []
+        defaultCableConfig = (try? container.decodeIfPresent(CableMachineConfig.self, forKey: .defaultCableConfig)) ?? .defaultConfig
+        cableMachineConfigs = (try? container.decodeIfPresent([String: CableMachineConfig].self, forKey: .cableMachineConfigs)) ?? [:]
+        dumbbellIncrement = try container.decodeIfPresent(Double.self, forKey: .dumbbellIncrement) ?? Self.defaultDumbbellIncrement(for: unit)
+        dumbbellMinWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMinWeight) ?? Self.defaultDumbbellMinWeight(for: unit)
+        dumbbellMaxWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMaxWeight) ?? Self.defaultDumbbellMaxWeight(for: unit)
         availableDumbbells = try container.decodeIfPresent(Set<Double>.self, forKey: .availableDumbbells)
 
         // Migration: Try new format first, fall back to old format [Double]
@@ -253,226 +267,255 @@ struct GymProfile: Codable, Identifiable, Equatable {
     }
 }
 
+
 // MARK: - Gym Profile Manager
 
-/// Manages multiple gym profiles
+/// Manages gym profiles. Each profile is stored as its own synced record; the active
+/// profile choice is per-device.
 @Observable
 @MainActor
 final class GymProfileManager {
-    static let shared = GymProfileManager()
+    static let shared = GymProfileManager(store: .shared, defaults: AppEnvironment.defaults)
 
-    private var isInitializing = true  // Prevent circular dependency during init
+    private static let activeProfileKey = "activeGymProfileId"
+    private static let autoCreatedProfileKey = "autoCreatedGymProfileId"
 
-    var profiles: [GymProfile] = [] {
-        didSet {
-            if !isInitializing { saveProfiles() }
-        }
-    }
+    @ObservationIgnored private let store: DocumentStore
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var pendingSaveIDs: Set<UUID> = []
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var remoteChangeObserver: NSObjectProtocol?
 
-    var activeProfileId: UUID? {
-        didSet {
-            guard !isInitializing else { return }
-            // Save to both local and cloud
-            CloudSyncManager.shared.saveActiveGymProfileId(activeProfileId)
-            // Notify GymSettings to reload
-            GymSettings.shared.loadFromActiveProfile()
-        }
+    private(set) var profiles: [GymProfile] = []
+
+    private(set) var activeProfileId: UUID? {
+        didSet { defaults.set(activeProfileId?.uuidString, forKey: Self.activeProfileKey) }
     }
 
     var activeProfile: GymProfile? {
-        get {
-            guard let id = activeProfileId else { return profiles.first }
-            return profiles.first { $0.id == id } ?? profiles.first
-        }
-        set {
-            if let profile = newValue {
-                activeProfileId = profile.id
+        guard let id = activeProfileId else { return profiles.first }
+        return profiles.first { $0.id == id } ?? profiles.first
+    }
+
+    init(store: DocumentStore, defaults: UserDefaults) {
+        self.store = store
+        self.defaults = defaults
+        reload()
+        remoteChangeObserver = NotificationCenter.default.addObserver(
+            forName: .documentStoreDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.flushPendingSaves()
+                self.reload()
             }
         }
     }
 
-    private init() {
-        loadProfiles()
-        isInitializing = false
-        // Now that initialization is complete, save the profiles if needed
-        saveProfiles()
+    func reload() {
+        var loaded = store.values(.gymProfile, as: GymProfile.self)
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-        // Listen for iCloud sync changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleCloudSync),
-            name: .cloudDataDidSync,
-            object: nil
-        )
-
-        // Load gym settings from active profile
-        // This must happen after isInitializing is false since loadProfiles()
-        // sets activeProfileId while isInitializing is true, skipping the didSet
-        // Pass the profile directly to avoid circular dependency (re-accessing GymProfileManager.shared)
-        GymSettings.shared.loadFromActiveProfile(from: activeProfile)
-    }
-
-    @objc nonisolated private func handleCloudSync() {
-        Task { @MainActor in
-            // Reload profiles from cloud/local storage
-            isInitializing = true
-            loadProfiles()
-            isInitializing = false
-            GymSettings.shared.loadFromActiveProfile()
+        // A placeholder profile created before synced profiles arrived is dropped once real ones show up.
+        if let autoID = defaults.string(forKey: Self.autoCreatedProfileKey).flatMap(UUID.init(uuidString:)),
+           loaded.count > 1,
+           loaded.contains(where: { $0.id == autoID }) {
+            store.delete(.gymProfile, id: autoID)
+            loaded.removeAll { $0.id == autoID }
+            defaults.removeObject(forKey: Self.autoCreatedProfileKey)
         }
-    }
 
-    private func loadProfiles() {
-        // Try to load from local storage (CloudKit syncs in background and updates UserDefaults)
-        if let data = UserDefaults.standard.data(forKey: "gymProfiles"),
-           let decoded = try? JSONDecoder().decode([GymProfile].self, from: data) {
-            self.profiles = decoded
+        if loaded.isEmpty && store.count(.gymProfile) == 0 {
+            let profile = GymProfile.defaultProfile
+            store.upsert(profile, kind: .gymProfile, id: profile.id, sortDate: Date())
+            defaults.set(profile.id.uuidString, forKey: Self.autoCreatedProfileKey)
+            loaded = [profile]
+        } else if loaded.isEmpty {
+            // Records exist but none decode (newer app version wrote them). Work from an
+            // unsaved default rather than overwriting data we can't read.
+            loaded = [GymProfile.defaultProfile]
+        }
+
+        profiles = loaded
+
+        let storedID = defaults.string(forKey: Self.activeProfileKey).flatMap(UUID.init(uuidString:))
+        if let storedID, loaded.contains(where: { $0.id == storedID }) {
+            activeProfileId = storedID
         } else {
-            // Create default profile on first launch
-            self.profiles = [GymProfile.defaultProfile]
-        }
-
-        // Load active profile ID - try cloud first, then local
-        if let cloudId = CloudSyncManager.shared.loadActiveGymProfileId(),
-           profiles.contains(where: { $0.id == cloudId }) {
-            self.activeProfileId = cloudId
-        } else if let idString = UserDefaults.standard.string(forKey: "activeGymProfileId"),
-           let id = UUID(uuidString: idString),
-           profiles.contains(where: { $0.id == id }) {
-            self.activeProfileId = id
-        } else {
-            self.activeProfileId = profiles.first?.id
-        }
-    }
-
-    private func saveProfiles() {
-        if let data = try? JSONEncoder().encode(profiles) {
-            UserDefaults.standard.set(data, forKey: "gymProfiles")
-            // Sync to CloudKit - use saveGymProfiles which properly handles timestamps
-            CloudSyncManager.shared.saveGymProfiles(data)
+            activeProfileId = loaded.first?.id
         }
     }
 
     func addProfile(_ profile: GymProfile) {
         profiles.append(profile)
+        persist(profile.id, immediately: true)
     }
 
     func updateProfile(_ profile: GymProfile) {
-        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
-            profiles[index] = profile
-            // If updating active profile, reload settings
-            if profile.id == activeProfileId {
-                GymSettings.shared.loadFromActiveProfile()
-            }
-        }
+        guard let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        profiles[index] = profile
+        persist(profile.id, immediately: true)
+    }
+
+    /// Mutates the active profile in place. Saves are coalesced so slider/stepper edits
+    /// don't write a record per tick.
+    func updateActiveProfile(_ mutate: (inout GymProfile) -> Void) {
+        guard let id = activeProfile?.id,
+              let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        var profile = profiles[index]
+        mutate(&profile)
+        profiles[index] = profile
+        persist(id, immediately: false)
     }
 
     func deleteProfile(_ profile: GymProfile) {
-        // Don't allow deleting the last profile
         guard profiles.count > 1 else { return }
-
         profiles.removeAll { $0.id == profile.id }
-
-        // If deleted active profile, switch to first available
+        pendingSaveIDs.remove(profile.id)
+        store.delete(.gymProfile, id: profile.id)
         if profile.id == activeProfileId {
             activeProfileId = profiles.first?.id
         }
     }
 
     func switchToProfile(_ profile: GymProfile) {
+        guard profiles.contains(where: { $0.id == profile.id }) else { return }
+        flushPendingSaves()
         activeProfileId = profile.id
     }
 
-    /// Save current GymSettings state back to the active profile
-    func saveCurrentSettingsToActiveProfile() {
-        guard !isInitializing else { return }  // Don't save during initialization
-        guard var profile = activeProfile else { return }
+    /// Writes any coalesced profile edits to the store.
+    func flushPendingSaves() {
+        saveTask?.cancel()
+        saveTask = nil
+        let ids = pendingSaveIDs
+        pendingSaveIDs = []
+        for id in ids {
+            guard let profile = profiles.first(where: { $0.id == id }) else { continue }
+            store.upsert(profile, kind: .gymProfile, id: id, sortDate: Date())
+        }
+    }
 
-        let settings = GymSettings.shared
-        profile.defaultCableConfig = settings.defaultCableConfig
-        profile.cableMachineConfigs = settings.cableMachineConfigs
-        profile.dumbbellIncrement = settings.dumbbellIncrement
-        profile.dumbbellMinWeight = settings.dumbbellMinWeight
-        profile.dumbbellMaxWeight = settings.dumbbellMaxWeight
-        profile.availableDumbbells = settings.availableDumbbells
-        profile.defaultAvailablePlates = settings.defaultAvailablePlates
-        profile.exercisePlateConfigs = settings.exercisePlateConfigs
-        profile.selectedBarWeight = settings.selectedBarWeight
-        profile.customBarWeight = settings.customBarWeight
-        profile.exerciseMachineWeights = settings.exerciseMachineWeights
-        profile.exerciseSingleSided = settings.exerciseSingleSided
-
-        updateProfile(profile)
+    private func persist(_ id: UUID, immediately: Bool) {
+        if defaults.string(forKey: Self.autoCreatedProfileKey) == id.uuidString {
+            defaults.removeObject(forKey: Self.autoCreatedProfileKey)
+        }
+        pendingSaveIDs.insert(id)
+        if immediately {
+            flushPendingSaves()
+            return
+        }
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.flushPendingSaves()
+        }
     }
 }
 
 // MARK: - Gym Settings
 
-/// Current gym settings loaded from the active profile
+/// Equipment settings for the active gym profile. Reads and writes go straight to the
+/// active profile, so there is a single source of truth.
 @Observable
 @MainActor
 final class GymSettings {
-    static let shared = GymSettings()
+    static let shared = GymSettings(profileManager: .shared)
 
-    // Cable machine configurations per exercise
-    var cableMachineConfigs: [String: CableMachineConfig] = [:] {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+    @ObservationIgnored private let profileManager: GymProfileManager
+
+    init(profileManager: GymProfileManager) {
+        self.profileManager = profileManager
     }
 
-    // Default cable config for exercises without specific config
+    private var profile: GymProfile {
+        profileManager.activeProfile ?? .defaultProfile
+    }
+
+    private func update(_ mutate: (inout GymProfile) -> Void) {
+        profileManager.updateActiveProfile(mutate)
+    }
+
+    var cableMachineConfigs: [String: CableMachineConfig] {
+        get { profile.cableMachineConfigs }
+        set { update { $0.cableMachineConfigs = newValue } }
+    }
+
     var defaultCableConfig: CableMachineConfig {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.defaultCableConfig }
+        set { update { $0.defaultCableConfig = newValue } }
     }
 
-    // Dumbbell settings
     var dumbbellIncrement: Double {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.dumbbellIncrement }
+        set { update { $0.dumbbellIncrement = newValue } }
     }
+
     var dumbbellMinWeight: Double {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.dumbbellMinWeight }
+        set { update { $0.dumbbellMinWeight = newValue } }
     }
+
     var dumbbellMaxWeight: Double {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.dumbbellMaxWeight }
+        set { update { $0.dumbbellMaxWeight = newValue } }
     }
+
+    /// Specific dumbbells owned; nil means use the min/max/increment range.
     var availableDumbbells: Set<Double>? {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.availableDumbbells }
+        set { update { $0.availableDumbbells = newValue } }
     }
 
-    // Plate settings - per exercise
-    var exercisePlateConfigs: [String: [AvailablePlate]] = [:] {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+    var exercisePlateConfigs: [String: [AvailablePlate]] {
+        get { profile.exercisePlateConfigs }
+        set { update { $0.exercisePlateConfigs = newValue } }
     }
+
     var defaultAvailablePlates: [AvailablePlate] {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
-    }
-    var selectedBarWeight: Double {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
-    }
-    var customBarWeight: Double {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+        get { profile.defaultAvailablePlates }
+        set { update { $0.defaultAvailablePlates = newValue } }
     }
 
-    // Per-exercise machine/sled weight
-    var exerciseMachineWeights: [String: Double] = [:] {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+    var selectedBarWeight: Double {
+        get { profile.selectedBarWeight }
+        set { update { $0.selectedBarWeight = newValue } }
     }
-    // Per-exercise single-sided flag
-    var exerciseSingleSided: [String: Bool] = [:] {
-        didSet { if !isLoading { GymProfileManager.shared.saveCurrentSettingsToActiveProfile() } }
+
+    var customBarWeight: Double {
+        get { profile.customBarWeight }
+        set { update { $0.customBarWeight = newValue } }
+    }
+
+    var exerciseMachineWeights: [String: Double] {
+        get { profile.exerciseMachineWeights }
+        set { update { $0.exerciseMachineWeights = newValue } }
+    }
+
+    var exerciseSingleSided: [String: Bool] {
+        get { profile.exerciseSingleSided }
+        set { update { $0.exerciseSingleSided = newValue } }
+    }
+
+    var preferredWeightUnit: WeightUnit {
+        profile.preferredWeightUnit
+    }
+
+    var effectiveBarWeight: Double {
+        selectedBarWeight == Self.customBarWeightTag ? customBarWeight : selectedBarWeight
     }
 
     /// Constant to indicate custom bar weight is selected
     static let customBarWeightTag: Double = -1.0
 
-    /// Standard plate sizes (without 100lb - not common in most areas)
     static let standardPlates: [AvailablePlate] = kStandardAvailablePlates
-
-    /// Standard kg plate sizes
     static let standardPlatesKg: [AvailablePlate] = kStandardKgAvailablePlates
 
-    /// Returns standard plates for the given weight unit preference
     static func standardPlatesForUnit(_ unit: WeightUnit) -> [AvailablePlate] {
-        return unit == .kilograms ? standardPlatesKg : standardPlates
+        unit == .kilograms ? standardPlatesKg : standardPlates
     }
 
     /// Standard dumbbell sizes commonly found in gyms (in lbs)
@@ -486,98 +529,49 @@ final class GymSettings {
 
     /// Standard dumbbell sizes commonly found in kg gyms
     static let standardDumbbellsKg: [Double] = [
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-        12, 14, 16, 18, 20, 22, 24, 26, 28, 30,
-        32, 34, 36, 38, 40, 42, 44, 46, 48, 50,
-        52, 54, 56, 58, 60, 65, 70
+        1, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 9, 10,
+        12, 12.5, 14, 15, 16, 17.5, 18, 20, 22, 22.5, 24, 25, 26, 27.5, 28, 30,
+        32, 32.5, 34, 35, 36, 37.5, 38, 40, 42, 42.5, 44, 45, 46, 47.5, 48, 50,
+        52, 52.5, 54, 55, 56, 57.5, 58, 60, 65, 70
     ]
+
+    static func standardDumbbells(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? standardDumbbellsKg : standardDumbbells
+    }
 
     /// Common dumbbell sizes for hotel/limited gyms (in lbs)
-    static let limitedDumbbells: [Double] = [
-        5, 10, 15, 20, 25, 30, 35, 40, 45, 50
-    ]
+    static let limitedDumbbells: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50]
 
     /// Common dumbbell sizes for hotel/limited kg gyms
-    static let limitedDumbbellsKg: [Double] = [
-        2, 4, 6, 8, 10, 12, 14, 16, 18, 20
-    ]
+    static let limitedDumbbellsKg: [Double] = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20]
 
-    private var isLoading = true  // Start true to prevent didSet triggers during init
+    // MARK: Plates
 
-    private init() {
-        // Set defaults first (isLoading is true, so didSet won't trigger saves)
-        self.dumbbellIncrement = 5.0
-        self.dumbbellMinWeight = 5.0
-        self.dumbbellMaxWeight = 120.0
-        self.availableDumbbells = nil  // nil means use range mode
-        self.defaultCableConfig = .defaultConfig
-        self.cableMachineConfigs = [:]
-        self.defaultAvailablePlates = kStandardAvailablePlates
-        self.exercisePlateConfigs = [:]
-        self.selectedBarWeight = 45.0
-        self.customBarWeight = 0.0
-        self.exerciseMachineWeights = [:]
-        self.exerciseSingleSided = [:]
-
-        // Now safe to allow saves
-        self.isLoading = false
-    }
-
-    /// Load settings from the active gym profile
-    /// - Parameter profile: Optional profile to load from. If nil, loads from GymProfileManager.shared.activeProfile
-    func loadFromActiveProfile(from profile: GymProfile? = nil) {
-        isLoading = true
-
-        if let profile = profile ?? GymProfileManager.shared.activeProfile {
-            self.defaultCableConfig = profile.defaultCableConfig
-            self.cableMachineConfigs = profile.cableMachineConfigs
-            self.dumbbellIncrement = profile.dumbbellIncrement
-            self.dumbbellMinWeight = profile.dumbbellMinWeight
-            self.dumbbellMaxWeight = profile.dumbbellMaxWeight
-            self.availableDumbbells = profile.availableDumbbells
-            self.defaultAvailablePlates = profile.defaultAvailablePlates
-            self.exercisePlateConfigs = profile.exercisePlateConfigs
-            self.selectedBarWeight = profile.selectedBarWeight
-            self.customBarWeight = profile.customBarWeight
-            self.exerciseMachineWeights = profile.exerciseMachineWeights
-            self.exerciseSingleSided = profile.exerciseSingleSided
-        }
-
-        isLoading = false
-    }
-
-    /// Get available plates for a specific exercise
     func availablePlates(for exerciseName: String) -> [AvailablePlate] {
         exercisePlateConfigs[exerciseName] ?? defaultAvailablePlates
     }
 
-    /// Set available plates for a specific exercise
     func setAvailablePlates(_ plates: [AvailablePlate], for exerciseName: String) {
         exercisePlateConfigs[exerciseName] = plates
     }
 
-    /// Check if exercise has custom plate config
     func hasCustomPlateConfig(for exerciseName: String) -> Bool {
         exercisePlateConfigs[exerciseName] != nil
     }
 
-    /// Reset exercise to use default plates
     func resetPlateConfig(for exerciseName: String) {
         exercisePlateConfigs.removeValue(forKey: exerciseName)
     }
 
-    /// Get machine/sled weight for a specific exercise and equipment type
+    // MARK: Machine / bar weight
+
     func machineWeight(for exerciseName: String, equipment: Equipment) -> Double {
-        // Return exercise-specific weight if set
         if let weight = exerciseMachineWeights[exerciseName] {
             return weight
         }
-        // Otherwise return default based on equipment type
         switch equipment {
         case .barbell, .squat, .trapBar:
-            return selectedBarWeight == GymSettings.customBarWeightTag ? customBarWeight : selectedBarWeight
-        case .legPress:
-            return 0  // Default to 0 for leg press, user can set sled weight
+            return effectiveBarWeight
         case .smithMachine:
             return preferredWeightUnit == .kilograms ? 10 : 20
         default:
@@ -585,27 +579,22 @@ final class GymSettings {
         }
     }
 
-    /// Set machine/sled weight for a specific exercise
     func setMachineWeight(_ weight: Double, for exerciseName: String) {
         exerciseMachineWeights[exerciseName] = weight
     }
 
-    /// Check if exercise has custom machine weight
     func hasCustomMachineWeight(for exerciseName: String) -> Bool {
         exerciseMachineWeights[exerciseName] != nil
     }
 
-    /// Reset exercise to use default machine weight
     func resetMachineWeight(for exerciseName: String) {
         exerciseMachineWeights.removeValue(forKey: exerciseName)
     }
 
-    /// Check if exercise is single-sided (plates on one side only)
     func isSingleSided(for exerciseName: String) -> Bool {
         exerciseSingleSided[exerciseName] ?? false
     }
 
-    /// Set single-sided flag for a specific exercise
     func setSingleSided(_ value: Bool, for exerciseName: String) {
         if value {
             exerciseSingleSided[exerciseName] = true
@@ -614,22 +603,19 @@ final class GymSettings {
         }
     }
 
-    /// The preferred weight unit from the active gym profile
-    var preferredWeightUnit: WeightUnit {
-        GymProfileManager.shared.activeProfile?.preferredWeightUnit ?? .pounds
-    }
+    // MARK: Cables
 
-    /// Get cable config for specific exercise, or default if none set
     func cableConfig(for exerciseName: String) -> CableMachineConfig {
         cableMachineConfigs[exerciseName] ?? defaultCableConfig
     }
 
-    /// Set cable config for specific exercise
     func setCableConfig(_ config: CableMachineConfig, for exerciseName: String) {
         cableMachineConfigs[exerciseName] = config
     }
 
-    /// Get valid weights for equipment type
+    // MARK: Valid weights
+
+    /// Loads achievable with the configured equipment. Empty means any value is allowed.
     func validWeights(for equipment: Equipment, exerciseName: String? = nil) -> [Double] {
         switch equipment {
         case .cables:
@@ -638,106 +624,40 @@ final class GymSettings {
             }
             return defaultCableConfig.availableWeights
         case .dumbbells:
-            // Use specific dumbbells if configured, otherwise use range
-            if let specificDumbbells = availableDumbbells {
+            if let specificDumbbells = availableDumbbells, !specificDumbbells.isEmpty {
                 return specificDumbbells.sorted()
             }
+            guard dumbbellIncrement > 0, dumbbellMaxWeight >= dumbbellMinWeight else { return [] }
             return stride(from: dumbbellMinWeight, through: dumbbellMaxWeight, by: dumbbellIncrement).map { $0 }
-        case .barbell, .squat:
-            if preferredWeightUnit == .kilograms {
-                return stride(from: 20.0, through: 225.0, by: 2.5).map { $0 }
-            } else {
-                return stride(from: 45.0, through: 500.0, by: 5.0).map { $0 }
-            }
+        case .barbell, .squat, .trapBar, .smithMachine, .legPress:
+            let name = exerciseName ?? ""
+            let base = machineWeight(for: name, equipment: equipment)
+            let plates = availablePlates(for: name).map(\.weight).filter { $0 > 0 }
+            let smallest = plates.min() ?? (preferredWeightUnit == .kilograms ? 1.25 : 2.5)
+            let step = isSingleSided(for: name) ? smallest : smallest * 2
+            let ceiling = preferredWeightUnit == .kilograms ? 300.0 : 700.0
+            guard step > 0 else { return [] }
+            return stride(from: base, through: max(base, ceiling), by: step).map { $0 }
         default:
             return []
         }
     }
 
-    /// Round weight to nearest valid for equipment
     func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
         let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
         guard !validWeights.isEmpty else { return weight }
         return validWeights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
     }
 
-    /// Get next weight up from current weight
     func nextWeightUp(from weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
         let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        return validWeights.first { $0 > weight } ?? weight
+        return validWeights.first { $0 > weight + 0.001 } ?? weight
     }
 
-    /// Generate a summary of gym equipment for LLM prompts
-    func equipmentSummaryForLLM() -> String {
-        let weightUnit = GymProfileManager.shared.activeProfile?.preferredWeightUnit ?? .pounds
-        let unit = weightUnit.rawValue
-
-        // Warmup weight threshold varies by unit (30 lbs ≈ 14 kg)
-        let warmupThreshold: Double = weightUnit == .kilograms ? 14.0 : 30.0
-
-        var summary = "GYM EQUIPMENT CONSTRAINTS:\n\n"
-
-        // Dumbbells - be explicit about ALL available weights
-        summary += "DUMBBELLS:\n"
-        if let specificDumbbells = availableDumbbells {
-            let sortedDumbbells = specificDumbbells.sorted()
-            let dumbbellList = sortedDumbbells.map { formatWeight($0) }.joined(separator: ", ")
-            summary += "Available weights (ONLY use these exact values): \(dumbbellList) \(unit)\n"
-
-            // Highlight warmup-appropriate weights
-            let warmupWeights = sortedDumbbells.filter { $0 <= warmupThreshold }
-            if !warmupWeights.isEmpty {
-                summary += "For warmup sets, use one of: \(warmupWeights.map { formatWeight($0) }.joined(separator: ", ")) \(unit)\n"
-            }
-        } else {
-            // Generate explicit list from range
-            let allWeights = stride(from: dumbbellMinWeight, through: dumbbellMaxWeight, by: dumbbellIncrement).map { formatWeight($0) }
-            summary += "Available weights: \(allWeights.joined(separator: ", ")) \(unit)\n"
-
-            // Highlight warmup-appropriate weights (first 6 or up to threshold)
-            let warmupWeights = stride(from: dumbbellMinWeight, through: min(warmupThreshold, dumbbellMaxWeight), by: dumbbellIncrement)
-                .prefix(6)
-                .map { formatWeight($0) }
-            summary += "For warmup sets, use one of: \(warmupWeights.joined(separator: ", ")) \(unit)\n"
-        }
-
-        summary += "\n"
-
-        // Cable machines - show all available weights
-        summary += "CABLE MACHINES:\n"
-        let cableWeights = defaultCableConfig.availableWeights.map { formatWeight($0) }
-        summary += "Default machine weights: \(cableWeights.joined(separator: ", ")) \(unit)\n"
-
-        // Per-exercise cable configs
-        if !cableMachineConfigs.isEmpty {
-            summary += "Exercise-specific cable machines:\n"
-            for (exercise, config) in cableMachineConfigs {
-                let weights = config.availableWeights.map { formatWeight($0) }.joined(separator: ", ")
-                summary += "  \(exercise): \(weights) \(unit)\n"
-            }
-        }
-
-        summary += "\n"
-
-        // Barbells and plate-loaded
-        summary += "BARBELLS & PLATE-LOADED:\n"
-        let effectiveBarWeight = selectedBarWeight == GymSettings.customBarWeightTag ? customBarWeight : selectedBarWeight
-        summary += "Bar weight: \(formatWeight(effectiveBarWeight)) \(unit)\n"
-
-        // Increment varies by unit (5 lbs = 2.5 kg typically)
-        let increment = weightUnit == .kilograms ? "2.5" : "5"
-        let exampleWeights = weightUnit == .kilograms ? "42.5, 45, 47.5, 50" : "95, 100, 105, 110"
-        summary += "Weight increments: Use \(increment) \(unit) increments (e.g., \(exampleWeights)...)\n"
-
-        summary += "\n"
-        summary += "⚠️ CRITICAL: When suggesting weights, ONLY use values that exactly match the available weights listed above. "
-        summary += "Do NOT use arbitrary values like 65, 85, or 95 for dumbbells unless those exact weights are listed.\n"
-
-        return summary
-    }
-
-    /// Format weight for display (removes .0 for whole numbers)
-    private func formatWeight(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: preferredWeightUnit, includeUnit: false)
+    /// Largest valid weight at or below the target.
+    func weightAtOrBelow(_ weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
+        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
+        guard !validWeights.isEmpty else { return weight }
+        return validWeights.last { $0 <= weight + 0.001 } ?? validWeights[0]
     }
 }

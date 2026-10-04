@@ -7,7 +7,6 @@ import Foundation
 final class MockWorkoutDataManager: WorkoutDataManaging {
     var savedWorkouts: [Workout] = []
     var workoutHistory: [Workout] = []
-    var suggestedWeights: [String: Double] = [:]
     var shouldThrowOnSave = false
 
     func saveWorkout(_ workout: Workout) {
@@ -27,14 +26,6 @@ final class MockWorkoutDataManager: WorkoutDataManaging {
             }
         }
         return nil
-    }
-
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double? {
-        return suggestedWeights[exerciseName]
-    }
-
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double? {
-        return suggestedWeights[exerciseName]
     }
 
     func getWorkoutStats() -> WorkoutStats {
@@ -264,104 +255,6 @@ final class MockExerciseSimilarityService: ExerciseSimilarityServicing {
     }
 }
 
-// MARK: - Mock AI Provider Manager
-
-@MainActor
-final class MockAIProviderManager: AIProviderManaging {
-    var mockProvider: AIProvider = MockAIProvider()
-
-    var currentProvider: AIProvider {
-        mockProvider
-    }
-
-    var isConfigured: Bool = true
-}
-
-// MARK: - Mock AI Provider
-
-final class MockAIProvider: AIProvider {
-    var id = "mock"
-    var displayName = "Mock Provider"
-    var iconName = "wand.and.stars"
-    var availableModels: [AIModel] = []
-    var selectedModel: AIModel = AIModel(
-        id: "mock-model",
-        displayName: "Mock Model",
-        description: "For testing",
-        costTier: .low,
-        providerId: "mock"
-    )
-    var isConfigured = true
-    var apiKeyURL: URL? = nil
-    var setupInstructions = "Mock setup"
-
-    var generatedWorkout: Workout?
-    var replacementExercise: WorkoutExercise?
-    var formTips = "Keep good form"
-    var shouldThrow = false
-
-    func generateWorkout(
-        profile: UserProfile,
-        targetMuscleGroups: Set<MuscleGroup>?,
-        workoutHistory: [Workout],
-        workoutType: String?,
-        userNotes: String?,
-        isDeload: Bool,
-        allowDeloadRecommendation: Bool,
-        techniqueOptions: WorkoutGenerationOptions
-    ) async throws -> Workout {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return generatedWorkout ?? Workout(name: "Mock Workout")
-    }
-
-    func replaceExercise(
-        exercise: WorkoutExercise,
-        profile: UserProfile,
-        reason: String?,
-        currentWorkout: Workout
-    ) async throws -> WorkoutExercise {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return replacementExercise ?? exercise
-    }
-
-    func getFormTips(exercise: Exercise, userLevel: FitnessLevel) async throws -> String {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return formTips
-    }
-
-    func generateCustomExercise(description: String, profile: UserProfile) async throws -> Exercise {
-        throw AIProviderError.unsupportedOperation
-    }
-
-    func generateEquipmentExercises(
-        equipmentName: String,
-        equipmentType: CustomEquipment.CustomEquipmentType,
-        existingExerciseNames: [String]
-    ) async throws -> [ExerciseDraft] {
-        return []
-    }
-
-    func estimateCaloriesBurned(workoutSummary: String) async throws -> Int {
-        return 300
-    }
-
-    func generateWorkoutAgentic(
-        builder: AgentWorkoutBuilder,
-        progressCallback: ((AgentProgress) -> Void)?
-    ) async throws -> Workout {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return generatedWorkout ?? Workout(name: "Mock Workout")
-    }
-
-    func generateWorkoutSummary(
-        workout: Workout,
-        recentWorkouts: [Workout],
-        personalRecords: [WorkoutPR]
-    ) async throws -> String {
-        return "Great workout!"
-    }
-}
-
 // MARK: - Mock Exercise Preference Manager
 
 @MainActor
@@ -385,10 +278,6 @@ final class MockExercisePreferenceManager: ExercisePreferenceManaging {
             ExercisePreferenceEntry(exerciseName: $0.key, preference: $0.value)
         }
     }
-
-    func generatePreferencePrompt() -> String? {
-        return nil
-    }
 }
 
 // MARK: - Mock App Settings
@@ -397,7 +286,7 @@ final class MockExercisePreferenceManager: ExercisePreferenceManaging {
 final class MockAppSettings: AppSettingsProviding {
     var showYouTubeVideos = true
     var showFormTips = true
-    var showAIWorkoutSummary = true
+    var showWorkoutSummary = true
 }
 
 // MARK: - Mock Gym Settings

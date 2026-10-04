@@ -172,6 +172,7 @@ struct CustomEquipmentRow: View {
 struct EditCustomEquipmentView: View {
     @Environment(\.dismiss) var dismiss
     @State private var customEquipmentStore = CustomEquipmentStore.shared
+    @State private var customExerciseStore = CustomExerciseStore.shared
 
     let equipment: CustomEquipment
 
@@ -228,6 +229,39 @@ struct EditCustomEquipmentView: View {
                     }
                 } header: {
                     Text("Icon")
+                }
+
+                Section {
+                    let linked = customExerciseStore.getExercises(forCustomEquipmentId: equipment.id)
+                    ForEach(linked) { exercise in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exercise.name)
+                            Text(exercise.primaryMuscleGroups.map(\.rawValue).sorted().joined(separator: ", "))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onDelete { offsets in
+                        for index in offsets {
+                            customExerciseStore.deleteExercise(id: linked[index].id)
+                        }
+                    }
+                    NavigationLink {
+                        Form {
+                            CustomExerciseForm(
+                                customEquipmentId: equipment.id,
+                                defaultEquipment: selectedWeightConfig.standardEquipment
+                            ) { _ in }
+                        }
+                        .navigationTitle("New Exercise")
+                    } label: {
+                        Label("Add Exercise", systemImage: "plus.circle")
+                    }
+                    .accessibilityIdentifier("add_equipment_exercise_button")
+                } header: {
+                    Text("Exercises")
+                } footer: {
+                    Text("Exercises that use this equipment.")
                 }
 
                 Section {

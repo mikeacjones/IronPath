@@ -2,7 +2,7 @@ import Foundation
 
 /// An exercise definition (e.g., "Barbell Bench Press")
 struct Exercise: Codable, Identifiable, Hashable {
-    let id: UUID
+    var id: UUID
     var name: String
     var alternateNames: [String] // Alternate names for search (e.g., "Flat Bench" for "Barbell Bench Press")
     var primaryMuscleGroups: Set<MuscleGroup>
@@ -58,6 +58,21 @@ struct Exercise: Codable, Identifiable, Hashable {
         self.multiplier = multiplier
     }
 
+    /// Case- and whitespace-insensitive key used to match the same exercise across history.
+    var lookupKey: String { Exercise.lookupKey(for: name) }
+
+    static func lookupKey(for name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Deterministic ID derived from an exercise name.
+    ///
+    /// Built-in exercises have no stored IDs, so deriving one from the name keeps the ID
+    /// identical across launches and devices.
+    static func stableID(forName name: String) -> UUID {
+        StableUUID.make(namespace: "exercise", key: lookupKey(for: name))
+    }
+
     /// Whether this is a compound (multi-joint) movement
     var isCompound: Bool {
         guard let pattern = movementPattern else {
@@ -109,21 +124,20 @@ struct Exercise: Codable, Identifiable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? Exercise.stableID(forName: name)
         alternateNames = try container.decodeIfPresent([String].self, forKey: .alternateNames) ?? []
-        primaryMuscleGroups = try container.decode(Set<MuscleGroup>.self, forKey: .primaryMuscleGroups)
-        secondaryMuscleGroups = try container.decodeIfPresent(Set<MuscleGroup>.self, forKey: .secondaryMuscleGroups) ?? []
-        equipment = try container.decode(Equipment.self, forKey: .equipment)
-        specificMachine = try container.decodeIfPresent(SpecificMachine.self, forKey: .specificMachine)
+        primaryMuscleGroups = try container.decodeLenientSet(MuscleGroup.self, forKey: .primaryMuscleGroups) ?? []
+        secondaryMuscleGroups = try container.decodeLenientSet(MuscleGroup.self, forKey: .secondaryMuscleGroups) ?? []
+        equipment = try container.decodeIfPresent(Equipment.self, forKey: .equipment) ?? .bodyweightOnly
+        specificMachine = try container.decodeLenientIfPresent(SpecificMachine.self, forKey: .specificMachine)
         difficulty = try container.decodeIfPresent(ExerciseDifficulty.self, forKey: .difficulty) ?? .intermediate
         instructions = try container.decodeIfPresent(String.self, forKey: .instructions) ?? ""
         formTips = try container.decodeIfPresent(String.self, forKey: .formTips) ?? ""
         videoURL = try container.decodeIfPresent(String.self, forKey: .videoURL)
         isCustom = try container.decodeIfPresent(Bool.self, forKey: .isCustom) ?? false
         customEquipmentId = try container.decodeIfPresent(UUID.self, forKey: .customEquipmentId)
-        // New properties - default to nil/false for backward compatibility
-        movementPattern = try container.decodeIfPresent(MovementPattern.self, forKey: .movementPattern)
+        movementPattern = try container.decodeLenientIfPresent(MovementPattern.self, forKey: .movementPattern)
         isUnilateral = try container.decodeIfPresent(Bool.self, forKey: .isUnilateral) ?? false
         supportsTiming = try container.decodeIfPresent(Bool.self, forKey: .supportsTiming) ?? false
         multiplier = try container.decodeIfPresent(Double.self, forKey: .multiplier) ?? 1.0

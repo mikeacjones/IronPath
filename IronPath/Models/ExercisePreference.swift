@@ -14,13 +14,13 @@ enum ExerciseSuggestionPreference: String, Codable, CaseIterable, Equatable {
     var description: String {
         switch self {
         case .normal:
-            return "AI will suggest this exercise normally"
+            return "Suggested normally in generated workouts"
         case .preferMore:
-            return "AI will prioritize this exercise"
+            return "Prioritized when building workouts"
         case .preferLess:
-            return "AI will rarely suggest this exercise"
+            return "Only used when no better option exists"
         case .doNotSuggest:
-            return "AI will never suggest this exercise"
+            return "Never included in generated workouts"
         }
     }
 
@@ -39,16 +39,6 @@ enum ExerciseSuggestionPreference: String, Codable, CaseIterable, Equatable {
         case .preferMore: return "green"
         case .preferLess: return "orange"
         case .doNotSuggest: return "red"
-        }
-    }
-
-    /// Weight multiplier for AI prompt (higher = more likely)
-    var promptWeight: String {
-        switch self {
-        case .normal: return ""
-        case .preferMore: return "PREFERRED - prioritize this exercise"
-        case .preferLess: return "AVOID unless necessary"
-        case .doNotSuggest: return "DO NOT USE"
         }
     }
 }

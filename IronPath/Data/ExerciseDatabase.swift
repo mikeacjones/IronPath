@@ -7,12 +7,37 @@ final class ExerciseDatabase {
 
     private init() {}
 
-    /// All available exercises
+    /// All built-in exercises, de-duplicated by name, with IDs derived from their names.
     lazy var exercises: [Exercise] = {
-        return chestExercises + backExercises + shoulderExercises + bicepExercises +
-               tricepExercises + legExercises + coreExercises + trapBarExercises +
-               medicineBallExercises + kettlebellExercises
+        let all = chestExercises + backExercises + shoulderExercises + bicepExercises +
+            tricepExercises + legExercises + coreExercises + trapBarExercises +
+            medicineBallExercises + kettlebellExercises
+        var seen = Set<String>()
+        return all.compactMap { exercise in
+            guard seen.insert(exercise.lookupKey).inserted else { return nil }
+            var stable = exercise
+            stable.id = Exercise.stableID(forName: exercise.name)
+            return stable
+        }
     }()
+
+    private lazy var exercisesByKey: [String: Exercise] = {
+        var map: [String: Exercise] = [:]
+        for exercise in exercises {
+            map[exercise.lookupKey] = exercise
+        }
+        for exercise in exercises {
+            for alternate in exercise.alternateNames where map[Exercise.lookupKey(for: alternate)] == nil {
+                map[Exercise.lookupKey(for: alternate)] = exercise
+            }
+        }
+        return map
+    }()
+
+    /// Built-in exercise matching a name or alternate name (case-insensitive).
+    func exercise(named name: String) -> Exercise? {
+        exercisesByKey[Exercise.lookupKey(for: name)]
+    }
 
     // MARK: - Chest Exercises
 
@@ -1732,17 +1757,6 @@ final class ExerciseDatabase {
             videoURL: "https://www.youtube.com/watch?v=K2VljzCC16g",
             movementPattern: .isometric,
             supportsTiming: true
-        ),
-        Exercise(
-            name: "Mountain Climbers",
-            primaryMuscleGroups: [.abs],
-            secondaryMuscleGroups: [.shoulders],
-            equipment: .bodyweightOnly,
-            difficulty: .beginner,
-            instructions: "In push-up position, alternate driving knees to chest.",
-            formTips: "Keep hips down. Great for cardio and core.",
-            videoURL: "https://www.youtube.com/watch?v=nmwgirgXLYM",
-            movementPattern: .isolation
         ),
         Exercise(
             name: "Bicycle Crunches",

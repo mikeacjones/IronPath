@@ -13,7 +13,7 @@ struct WelcomeStep: View {
                 .font(.largeTitle)
                 .fontWeight(.bold)
 
-            Text("AI-powered personalized workouts tailored to your goals, equipment, and fitness level")
+            Text("Science-based training plans built around your goals, equipment, and experience")
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
