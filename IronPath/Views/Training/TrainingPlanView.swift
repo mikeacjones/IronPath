@@ -94,35 +94,11 @@ struct TrainingPlanView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("The tick marks the minimum effective volume, the shaded band is the most productive range, and the bar ends at the most you can recover from. Volume starts near the tick and climbs each week. Muscles marked with a warning are losing performance, so their volume holds steady.")
-                if let note = cappedVolumeNote(plan) {
+                if let note = plan.volumeCapNote {
                     Text(note)
                 }
             }
         }
-    }
-
-    /// Names muscles whose peak week still falls short of their starting volume target,
-    /// which only happens when sessions are too short to fit the work.
-    private func cappedVolumeNote(_ plan: TrainingPlan) -> String? {
-        let minutes = plan.configuration.sessionMinutes
-        let short = MuscleGroup.programmable.filter { muscle in
-            guard let peak = plan.weeklyTargets[muscle]?.last else { return false }
-            return peak < VolumeLandmarks.forMuscle(muscle).startingSets(for: plan.configuration.experience)
-        }
-        let rising = plan.weeklyTargets.values.contains { ($0.last ?? 0) > ($0.first ?? 0) }
-
-        var sentences: [String] = []
-        if !short.isEmpty {
-            let names = short.map { $0.rawValue.lowercased() }
-            let list = names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + ", and " + names.last!
-            sentences.append("\(minutes)-minute sessions can't fit enough sets for \(list) to grow reliably.")
-        }
-        if !rising {
-            sentences.append("Sessions are full from the first week, so sets can't climb across the mesocycle; progress comes from load, reps, and effort instead.")
-        }
-        guard !sentences.isEmpty else { return nil }
-        sentences.append("Longer sessions or another training day would fix this.")
-        return sentences.joined(separator: " ")
     }
 
     private func sessionSection(_ session: PlannedSession, plan: TrainingPlan) -> some View {

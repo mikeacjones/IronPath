@@ -10,8 +10,8 @@ Plans follow Renaissance Periodization's [hypertrophy training model](https://rp
 - **Mesocycles** of 3 to 6 hard weeks (4 by default) followed by a deload week; effort ramps from 3 reps in reserve (RIR) down to 0
 - **Volume landmarks** per muscle (MV, MEV, MAV, MRV): weekly sets start near your minimum effective volume and climb toward your maximum adaptive volume, never past your maximum recoverable volume
 - **Splits** for 2 to 6 days a week (full body, upper/lower, push/pull/legs). Full body rotates smaller muscles so each session fits the time budget
-- **Session length limits**: sets are trimmed to fit your available time, cutting excess volume first and smaller muscles before larger ones
-- **Exercise selection** by stimulus-to-fatigue ratio, using only the equipment in your active gym
+- **Session length limits**: sets are trimmed to fit your available time (about 20 working sets in 60 minutes), cutting excess volume first and smaller muscles before larger ones. Onboarding and plan setup show what each length fits and which muscles would be held back
+- **Exercise selection** by stimulus-to-fatigue ratio, using only the equipment in your active gym (bench movements need a bench; custom exercises can be marked "Needs a bench")
 - **Double progression**: add reps within the range until every set hits the top, then add the smallest available load
 - **Fatigue monitoring**: muscles whose performance regresses hold their volume, and widespread regression prompts an early deload
 - Plan overview with the weekly schedule, effort by week, and each muscle's volume against its landmarks
@@ -63,7 +63,15 @@ Plans follow Renaissance Periodization's [hypertrophy training model](https://rp
 
 ### CloudKit
 
-Records sync through the app's CloudKit container. After schema changes, deploy the development schema to production in the CloudKit Console before shipping a release build.
+Records sync through the `iCloud.com.kotrs.IronPath` container. Release builds use the production environment, which only has record types that were deployed from development. Before shipping a build that changes the SwiftData model (or the first SwiftData build):
+
+1. Run a Debug build with the `-initializeCloudKitSchema` launch argument on a device or simulator signed in to iCloud. It writes every record type and field to the development environment using a throwaway store; check the console for `CloudKit schema: development environment initialized`.
+2. Create a management token in CloudKit Console > Settings > Tokens & Keys, then run `xcrun cktool save-token --type management` once.
+3. Run `scripts/cloudkit-schema.sh` to see what production is missing.
+4. In CloudKit Console, open the container's schema and choose Deploy Schema Changes.
+5. Run `scripts/cloudkit-schema.sh` again; it exits 0 when production matches development.
+
+Remote-notification background mode (`Info.plist`) and the `aps-environment` entitlement let CloudKit push changes from other devices. Xcode switches `aps-environment` to production when archiving.
 
 ### Testing
 

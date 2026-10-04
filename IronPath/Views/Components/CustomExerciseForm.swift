@@ -16,6 +16,7 @@ struct CustomExerciseForm: View {
     @State private var difficulty: ExerciseDifficulty = .intermediate
     @State private var isUnilateral = false
     @State private var supportsTiming = false
+    @State private var requiresBench = false
     @State private var errorMessage: String?
     @State private var didLoadDefaults = false
 
@@ -45,6 +46,10 @@ struct CustomExerciseForm: View {
             }
             Toggle("One arm / one leg at a time", isOn: $isUnilateral)
             Toggle("Can be timed", isOn: $supportsTiming)
+            if equipment != .bench {
+                Toggle("Needs a bench", isOn: $requiresBench)
+                    .accessibilityIdentifier("custom_exercise_requires_bench")
+            }
         }
 
         Section {
@@ -98,7 +103,8 @@ struct CustomExerciseForm: View {
             movementPattern: movementPattern,
             isUnilateral: isUnilateral,
             supportsTiming: supportsTiming,
-            multiplier: equipment == .dumbbells && !isUnilateral ? 2.0 : 1.0
+            multiplier: equipment == .dumbbells && !isUnilateral ? 2.0 : 1.0,
+            requiresBench: requiresBench && equipment != .bench
         )
         do {
             try dependencies.customExerciseStore.addExercise(exercise)
@@ -106,6 +112,7 @@ struct CustomExerciseForm: View {
             name = ""
             primaryMuscles = []
             secondaryMuscles = []
+            requiresBench = false
             onSave(exercise)
         } catch {
             errorMessage = error.localizedDescription

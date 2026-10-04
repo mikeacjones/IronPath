@@ -170,3 +170,33 @@ extension TrainingPlan {
         try container.encode(skippedSlots, forKey: .skippedSlots)
     }
 }
+
+extension TrainingPlan {
+    /// Muscles whose peak week falls short of their starting volume target, which only happens
+    /// when sessions are too short to fit the work.
+    var cappedMuscles: [MuscleGroup] {
+        MuscleGroup.programmable.filter { muscle in
+            guard let peak = weeklyTargets[muscle]?.last else { return false }
+            return peak < VolumeLandmarks.forMuscle(muscle).startingSets(for: configuration.experience)
+        }
+    }
+
+    /// Explains how session length limits this plan's volume, or nil when it doesn't.
+    var volumeCapNote: String? {
+        let short = cappedMuscles
+        let rising = weeklyTargets.values.contains { ($0.last ?? 0) > ($0.first ?? 0) }
+
+        var sentences: [String] = []
+        if !short.isEmpty {
+            let names = short.map { $0.rawValue.lowercased() }
+            let list = names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + ", and " + names.last!
+            sentences.append("\(configuration.sessionMinutes)-minute sessions can't fit enough sets for \(list) to grow reliably.")
+        }
+        if !rising {
+            sentences.append("Sessions are full from the first week, so sets can't climb across the mesocycle; progress comes from load, reps, and effort instead.")
+        }
+        guard !sentences.isEmpty else { return nil }
+        sentences.append("Longer sessions or another training day would fix this.")
+        return sentences.joined(separator: " ")
+    }
+}

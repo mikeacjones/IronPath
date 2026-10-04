@@ -51,19 +51,6 @@ struct ExerciseSelector {
         "push press", "renegade", "plank roll", "dragon flag", "21s", "behind the neck", "upright row"
     ]
 
-    /// Free-weight movements performed on a bench, which the exercise data doesn't list as equipment.
-    private static let benchKeywords = [
-        "bench press", "incline", "decline", "chest supported", "preacher", "hip thrust", "skull",
-        "seated", "dumbbell flyes", "spider", "jm press"
-    ]
-
-    static func needsBench(_ exercise: Exercise) -> Bool {
-        guard exercise.specificMachine == nil, exercise.customEquipmentId == nil,
-              [.barbell, .dumbbells, .kettlebells, .bodyweightOnly].contains(exercise.equipment) else { return false }
-        let name = exercise.lookupKey
-        return benchKeywords.contains { name.contains($0) }
-    }
-
     func isEligible(_ exercise: Exercise) -> Bool {
         let name = exercise.lookupKey
         if Self.excludedKeywords.contains(where: { name.contains($0) }) { return false }
@@ -75,7 +62,7 @@ struct ExerciseSelector {
         } else if exercise.equipment != .bodyweightOnly && !environment.availableEquipment.contains(exercise.equipment) {
             return false
         }
-        if Self.needsBench(exercise) && !environment.availableEquipment.contains(.bench) { return false }
+        if exercise.requiresBench && !environment.availableEquipment.contains(.bench) { return false }
         if environment.experience == .beginner && exercise.difficulty == .advanced {
             return false
         }

@@ -18,6 +18,25 @@ struct PlanSetupView: View {
         SplitTemplates.sessions(for: split, daysPerWeek: daysPerWeek)
     }
 
+    private var configuration: PlanConfiguration {
+        let preferences = appState.userProfile?.workoutPreferences ?? WorkoutPreferences()
+        return PlanConfiguration(
+            daysPerWeek: daysPerWeek,
+            sessionMinutes: sessionMinutes,
+            trainingStyle: style,
+            split: split,
+            experience: experience,
+            techniques: preferences.advancedTechniqueSettings,
+            preferredRest: preferences.preferredRestTime,
+            accumulationWeeks: accumulationWeeks
+        )
+    }
+
+    private var volumeCapNote: String? {
+        let selector = ExerciseSelector.standard(environment: .current(profile: appState.userProfile))
+        return MesocyclePlanner(selector: selector).makePlan(configuration: configuration, mesocycle: 0).volumeCapNote
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -35,6 +54,11 @@ struct PlanSetupView: View {
                         Text("Week: " + preview.map(\.name).joined(separator: " · "))
                         if let note = SplitTemplates.adjustmentNote(for: split, daysPerWeek: daysPerWeek) {
                             Text(note)
+                        }
+                        Text("Each session fits about \(MesocyclePlanner.setBudget(minutes: sessionMinutes)) working sets.")
+                        if let note = volumeCapNote {
+                            Text(note)
+                                .accessibilityIdentifier("plan_volume_cap_note")
                         }
                     }
                 }
@@ -101,17 +125,6 @@ struct PlanSetupView: View {
     }
 
     private func createPlan() {
-        let preferences = appState.userProfile?.workoutPreferences ?? WorkoutPreferences()
-        let configuration = PlanConfiguration(
-            daysPerWeek: daysPerWeek,
-            sessionMinutes: sessionMinutes,
-            trainingStyle: style,
-            split: split,
-            experience: experience,
-            techniques: preferences.advancedTechniqueSettings,
-            preferredRest: preferences.preferredRestTime,
-            accumulationWeeks: accumulationWeeks
-        )
         dependencies.pendingWorkoutManager.clearPendingWorkout()
         dependencies.trainingPlanManager.createPlan(configuration: configuration, profile: appState.userProfile)
         dismiss()

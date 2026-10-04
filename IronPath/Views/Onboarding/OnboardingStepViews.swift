@@ -214,8 +214,13 @@ struct ScheduleStep: View {
                         workoutDuration = duration
                     } label: {
                         HStack {
-                            Text("\(duration) minutes")
-                                .font(.headline)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(duration) minutes")
+                                    .font(.headline)
+                                Text("About \(MesocyclePlanner.setBudget(minutes: duration)) working sets")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
                             if workoutDuration == duration {
                                 Image(systemName: "checkmark.circle.fill")

@@ -12,6 +12,12 @@ enum PersistenceController {
             return makeInMemoryContainer(schema: schema)
         }
 
+        #if DEBUG
+        if CloudKitSchemaInitializer.isRequested {
+            CloudKitSchemaInitializer.run(types: [StoredDocument.self])
+        }
+        #endif
+
         do {
             let config = ModelConfiguration(schema: schema, cloudKitDatabase: .automatic)
             return try ModelContainer(for: schema, configurations: config)

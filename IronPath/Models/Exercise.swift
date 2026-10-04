@@ -19,6 +19,8 @@ struct Exercise: Codable, Identifiable, Hashable {
     var isUnilateral: Bool // Single-arm/leg exercises (e.g., single-arm rows, lunges)
     var supportsTiming: Bool // Can be performed as timed exercise (e.g., planks, ball slams)
     var multiplier: Double // Weight multiplier (2.0 for dumbbells = per-dumbbell weight, 1.0 for barbell)
+    /// Performed on a flat or adjustable bench, in addition to `equipment`
+    var requiresBench: Bool
 
     init(
         id: UUID = UUID(),
@@ -37,7 +39,8 @@ struct Exercise: Codable, Identifiable, Hashable {
         movementPattern: MovementPattern? = nil,
         isUnilateral: Bool = false,
         supportsTiming: Bool = false,
-        multiplier: Double = 1.0
+        multiplier: Double = 1.0,
+        requiresBench: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -56,6 +59,7 @@ struct Exercise: Codable, Identifiable, Hashable {
         self.isUnilateral = isUnilateral
         self.supportsTiming = supportsTiming
         self.multiplier = multiplier
+        self.requiresBench = requiresBench
     }
 
     /// Case- and whitespace-insensitive key used to match the same exercise across history.
@@ -119,7 +123,7 @@ struct Exercise: Codable, Identifiable, Hashable {
         case id, name, alternateNames, primaryMuscleGroups, secondaryMuscleGroups
         case equipment, specificMachine, difficulty, instructions, formTips
         case videoURL, isCustom, customEquipmentId, movementPattern, isUnilateral, supportsTiming
-        case multiplier
+        case multiplier, requiresBench
     }
 
     init(from decoder: Decoder) throws {
@@ -141,6 +145,7 @@ struct Exercise: Codable, Identifiable, Hashable {
         isUnilateral = try container.decodeIfPresent(Bool.self, forKey: .isUnilateral) ?? false
         supportsTiming = try container.decodeIfPresent(Bool.self, forKey: .supportsTiming) ?? false
         multiplier = try container.decodeIfPresent(Double.self, forKey: .multiplier) ?? 1.0
+        requiresBench = try container.decodeIfPresent(Bool.self, forKey: .requiresBench) ?? false
     }
 }
 

@@ -17,9 +17,23 @@ final class ExerciseDatabase {
             guard seen.insert(exercise.lookupKey).inserted else { return nil }
             var stable = exercise
             stable.id = Exercise.stableID(forName: exercise.name)
+            stable.requiresBench = Self.benchExerciseKeys.contains(exercise.lookupKey)
             return stable
         }
     }()
+
+    /// Built-in free-weight exercises performed on a bench. Exercises whose `equipment` is
+    /// `.bench` aren't listed. Every entry must match a built-in name (checked by tests).
+    static let benchExerciseKeys: Set<String> = [
+        "barbell bench press", "dumbbell bench press", "close grip bench press", "jm press",
+        "incline barbell bench press", "incline dumbbell press", "decline bench press",
+        "dumbbell flyes", "dumbbell incline fly",
+        "dumbbell row", "chest supported row", "incline dumbbell row",
+        "seated military press", "seated dumbbell rear delt raise",
+        "preacher curls", "incline dumbbell curl", "spider curl",
+        "skull crushers", "dumbbell skullcrushers",
+        "hip thrust", "single leg hip thrust"
+    ]
 
     private lazy var exercisesByKey: [String: Exercise] = {
         var map: [String: Exercise] = [:]

@@ -165,16 +165,37 @@ final class MesocyclePlannerTests: XCTestCase {
 
     func testBenchExercisesNeedABench() {
         let env = environment(equipment: [.barbell, .dumbbells, .resistanceBands], machines: [])
-        let names = plan(configuration(), env: env).sessions.flatMap(\.exercises).map(\.exercise.name)
-        XCTAssertFalse(names.isEmpty)
-        let benchExercises = names.filter { name in
-            ["bench", "incline", "decline", "supported", "preacher", "hip thrust", "skull", "seated", "dumbbell flyes", "spider", "jm press"]
-                .contains { name.lowercased().contains($0) }
-        }
+        let exercises = plan(configuration(), env: env).sessions.flatMap(\.exercises).map(\.exercise)
+        XCTAssertFalse(exercises.isEmpty)
+        let benchExercises = exercises.filter(\.requiresBench).map(\.name)
         XCTAssertTrue(benchExercises.isEmpty, benchExercises.joined(separator: ", "))
 
         let withBench = environment(equipment: [.barbell, .dumbbells, .bench], machines: [])
-        XCTAssertTrue(plan(configuration(), env: withBench).sessions.flatMap(\.exercises).contains { ExerciseSelector.needsBench($0.exercise) })
+        XCTAssertTrue(plan(configuration(), env: withBench).sessions.flatMap(\.exercises).contains { $0.exercise.requiresBench })
+    }
+
+    func testVolumeCapNoteOnlyWhenSessionsAreTooShort() throws {
+        let short = plan(configuration(minutes: 30))
+        let note = try XCTUnwrap(short.volumeCapNote)
+        XCTAssertTrue(note.contains("30-minute"), note)
+        XCTAssertNil(plan(configuration(minutes: 120)).volumeCapNote)
+    }
+
+    func testBenchListMatchesBuiltInExercises() {
+        let database = ExerciseDatabase.shared
+        let builtInKeys = Set(database.exercises.map(\.lookupKey))
+        XCTAssertEqual(ExerciseDatabase.benchExerciseKeys.subtracting(builtInKeys), [])
+        XCTAssertEqual(database.exercises.filter(\.requiresBench).count, ExerciseDatabase.benchExerciseKeys.count)
+        XCTAssertFalse(database.exercises.contains { $0.requiresBench && $0.specificMachine != nil })
+    }
+
+    func testRequiresBenchSurvivesEncodingAndDefaultsToFalse() throws {
+        let bench = try XCTUnwrap(ExerciseDatabase.shared.exercise(named: "Dumbbell Bench Press"))
+        let decoded = try JSONDecoder().decode(Exercise.self, from: JSONEncoder().encode(bench))
+        XCTAssertTrue(decoded.requiresBench)
+
+        let legacy = Data(#"{"name":"Old Custom Press","equipment":"Dumbbells"}"#.utf8)
+        XCTAssertFalse(try JSONDecoder().decode(Exercise.self, from: legacy).requiresBench)
     }
 
     func testBeginnersDoNotGetAdvancedExercises() {
