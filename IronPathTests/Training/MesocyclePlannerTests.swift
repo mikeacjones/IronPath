@@ -163,6 +163,20 @@ final class MesocyclePlannerTests: XCTestCase {
         XCTAssertTrue(machineExercises.isEmpty, machineExercises.map(\.exercise.name).joined(separator: ", "))
     }
 
+    func testBenchExercisesNeedABench() {
+        let env = environment(equipment: [.barbell, .dumbbells, .resistanceBands], machines: [])
+        let names = plan(configuration(), env: env).sessions.flatMap(\.exercises).map(\.exercise.name)
+        XCTAssertFalse(names.isEmpty)
+        let benchExercises = names.filter { name in
+            ["bench", "incline", "decline", "supported", "preacher", "hip thrust", "skull", "seated", "dumbbell flyes", "spider", "jm press"]
+                .contains { name.lowercased().contains($0) }
+        }
+        XCTAssertTrue(benchExercises.isEmpty, benchExercises.joined(separator: ", "))
+
+        let withBench = environment(equipment: [.barbell, .dumbbells, .bench], machines: [])
+        XCTAssertTrue(plan(configuration(), env: withBench).sessions.flatMap(\.exercises).contains { ExerciseSelector.needsBench($0.exercise) })
+    }
+
     func testBeginnersDoNotGetAdvancedExercises() {
         let result = plan(configuration(experience: .beginner), env: environment(experience: .beginner))
         XCTAssertFalse(result.sessions.flatMap(\.exercises).contains { $0.exercise.difficulty == .advanced })

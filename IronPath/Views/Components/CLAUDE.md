@@ -6,6 +6,7 @@
 | ---- | ---- | ------------ |
 | `ExerciseDetailSheet.swift` | Edit exercise sets sheet | Set editing modal |
 | `ExerciseDetailComponents.swift` | SetTypePicker, ExerciseHistorySection | Set type UI, history display |
+| `CustomExerciseForm.swift` | Custom exercise fields (pattern, muscles, equipment) | Custom exercise creation |
 | `AddExerciseSheet.swift` | Add exercise from library | Exercise selection modal |
 | `ExerciseBrowserView.swift` | Browse/filter exercises | Exercise browsing UI |
 | `ExerciseCards.swift` | Exercise display cards | Exercise card components |

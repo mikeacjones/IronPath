@@ -104,9 +104,6 @@ struct DataManagementSection: View {
         } footer: {
             Text("Export your workout history or clear all data to start fresh")
         }
-        .sheet(item: $exportData) { data in
-            ShareSheet(items: [data.temporaryFileURL].compactMap { $0 })
-        }
     }
 
     private var exportButton: some View {
@@ -129,6 +126,9 @@ struct DataManagementSection: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Choose a format for your workout data export")
+        }
+        .sheet(item: $exportData) { data in
+            ShareSheet(items: [data.temporaryFileURL].compactMap { $0 })
         }
     }
 

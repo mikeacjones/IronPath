@@ -40,7 +40,8 @@ enum WorkoutInsights {
         let endedEarly = unlogged.sets > 0
 
         var sentences: [String] = []
-        sentences.append("You finished \(plural(workingSets.count, "working set")) across \(plural(completedExercises.count, "exercise")) for \(volume) total volume.")
+        let work = "You finished \(plural(workingSets.count, "working set")) across \(plural(completedExercises.count, "exercise"))"
+        sentences.append(workout.totalVolume > 0 ? "\(work) for \(volume) total volume." : "\(work).")
         if skippedExercises > 0 {
             let verb = skippedExercises == 1 ? "wasn't logged and keeps its" : "weren't logged and keep their"
             sentences.append("\(plural(skippedExercises, "exercise")) \(verb) current targets.")

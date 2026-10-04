@@ -7,7 +7,6 @@
 | `MainTabView.swift` | Tab bar navigation | Adding tabs, tab structure |
 | `OnboardingView.swift` | Onboarding flow container | Modifying onboarding |
 | `ExerciseLibraryView.swift` | Browse all exercises | Exercise browsing UI |
-| `APIDebugLogView.swift` | Debug API calls | API debugging |
 
 ## Subdirectories
 
@@ -16,8 +15,9 @@
 | `ActiveWorkout/` | Live workout tracking screens | Workout session UI |
 | `Components/` | Shared UI components | Reusable components, avoiding duplication |
 | `History/` | Workout history views | History display, past workouts |
-| `Profile/` | Settings, gym profiles, AI config | User settings UI |
-| `Workout/` | Workout generation/setup | Pre-workout configuration |
+| `Profile/` | Settings, gym profiles, equipment config | User settings UI |
+| `Workout/` | Workout tab: today's planned session, quick workout | Pre-workout flow |
+| `Training/` | Plan setup and mesocycle overview (schedule, RIR, weekly volume) | Training plan UI |
 | `Onboarding/` | Onboarding step views | New user flow |
 | `Equipment/` | Custom equipment management | Equipment UI |
 | `Progress/` | Progress tracking (placeholder) | Progress features |

@@ -17,6 +17,13 @@ final class ProgressionEngineTests: XCTestCase {
         XCTAssertTrue(scheme.range.contains(result.reps))
     }
 
+    func testFirstTimeBodyweightNoteDoesNotAskForAWeight() throws {
+        let pushUps = try XCTUnwrap(ExerciseDatabase.shared.exercises.first { $0.name == "Push-Ups" })
+        let result = engine.prescribe(exercise: pushUps, scheme: scheme, history: [], unit: .pounds)
+        XCTAssertNil(result.weight)
+        XCTAssertFalse(result.note.contains("pick a weight"), result.note)
+    }
+
     func testWithinRangeAddsARepAtSameLoad() {
         let result = engine.prescribe(exercise: TestData.benchPress, scheme: scheme, history: [exposure([10, 9, 9], weight: 135)], unit: .pounds)
         XCTAssertEqual(result.weight, 135)

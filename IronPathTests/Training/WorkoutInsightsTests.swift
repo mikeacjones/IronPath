@@ -46,6 +46,16 @@ final class WorkoutInsightsTests: XCTestCase {
         XCTAssertTrue(text.contains("Everything you logged stayed in its rep range"), text)
     }
 
+    func testBodyweightSessionOmitsZeroVolume() {
+        let previous = workout([exercise("Push-Ups", completed: 3, total: 3, weight: 0)])
+        let current = workout([exercise("Push-Ups", completed: 3, total: 3, weight: 0)])
+
+        let text = WorkoutInsights.summary(for: current, prs: [], previous: previous)
+
+        XCTAssertTrue(text.hasPrefix("You finished 3 working sets across 1 exercise."), text)
+        XCTAssertFalse(text.contains("volume"), text)
+    }
+
     func testTrimmingKeepsOnlyLoggedWorkAndValidGroups() {
         let bench = exercise("Bench Press", completed: 2, total: 3)
         let fly = exercise("Fly", completed: 0, total: 3)

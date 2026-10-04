@@ -139,6 +139,9 @@ struct CalendarDayView: View {
             .frame(width: 36, height: 36)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityValue(hasWorkout ? "Workout logged" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -256,7 +259,7 @@ struct WorkoutHistoryCard: View {
             }
 
             HStack(spacing: 16) {
-                Label("\(workout.exercises.count) exercises", systemImage: "figure.strengthtraining.traditional")
+                Label("^[\(workout.exercises.count) exercise](inflect: true)", systemImage: "figure.strengthtraining.traditional")
                 if let duration = workout.duration {
                     Label("\(Int(duration / 60)) min", systemImage: "clock")
                 }
@@ -321,7 +324,7 @@ struct WorkoutHistoryRow: View {
             }
 
             HStack {
-                Label("\(workout.exercises.count) exercises", systemImage: "figure.strengthtraining.traditional")
+                Label("^[\(workout.exercises.count) exercise](inflect: true)", systemImage: "figure.strengthtraining.traditional")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

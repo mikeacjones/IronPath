@@ -16,6 +16,6 @@
 | `ExercisePreference.swift` | Per-exercise user preferences | Exercise customization |
 | `ExerciseSimilarity.swift` | Exercise similarity scoring model | Exercise replacement logic |
 | `MovementPattern.swift` | Movement pattern classifications | Exercise categorization |
-| `WorkoutType.swift` | Workout type definitions | Workout categorization |
 | `ImportSession.swift` | Workout import session state | Import feature |
+| `LenientDecoding.swift` | Enums that decode unknown raw values to a fallback | Adding enums to persisted models |
 | `ParsedWorkout.swift` | Parsed workout from import | Import feature |

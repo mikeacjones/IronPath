@@ -58,6 +58,13 @@ struct ProgressionEngine {
         let upper = scheme.upper
 
         guard let last = history.first(where: { !$0.isDeload }) else {
+            if exercise.equipment == .bodyweightOnly && exercise.specificMachine == nil {
+                return LoadPrescription(
+                    weight: nil,
+                    reps: min(upper, lower + 2),
+                    note: "First time: use your bodyweight and log the reps you get"
+                )
+            }
             return LoadPrescription(
                 weight: nil,
                 reps: min(upper, lower + 2),

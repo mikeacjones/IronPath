@@ -1,102 +1,103 @@
 # IronPath
 
-An AI-powered iOS workout generation app that creates personalized strength training workouts using Claude.
+An iOS strength training app that builds hypertrophy programs from evidence-based rules, then tracks every set and adjusts the next session from what you actually lifted.
+
+Plans follow Renaissance Periodization's [hypertrophy training model](https://rpstrength.com/blogs/articles/complete-hypertrophy-training-guide): volume landmarks, mesocycles with rising effort, and scheduled deloads. Everything is computed on device; there is no AI service or API key.
 
 ## Features
 
-### AI-Powered Workout Generation
-- **Intelligent workout creation** using Claude AI with agentic tool use
-- Workouts tailored to your fitness level, goals, and available equipment
-- **Progressive overload tracking** - Claude suggests weights based on your history
-- **Deload detection** - AI can recommend recovery workouts when needed
-- Configurable Claude model (Haiku for speed, Sonnet for balance, Opus for quality)
-
-### Gym Profile Management
-- Create multiple gym profiles (home gym, commercial gym, hotel, etc.)
-- Configure available equipment per gym
-- **Cable machine weight calculator** with pin location display
-- **Plate calculator** for barbell exercises
-- Custom dumbbell ranges and weight increments
+### Training Plans
+- **Mesocycles** of 3 to 6 hard weeks (4 by default) followed by a deload week; effort ramps from 3 reps in reserve (RIR) down to 0
+- **Volume landmarks** per muscle (MV, MEV, MAV, MRV): weekly sets start near your minimum effective volume and climb toward your maximum adaptive volume, never past your maximum recoverable volume
+- **Splits** for 2 to 6 days a week (full body, upper/lower, push/pull/legs). Full body rotates smaller muscles so each session fits the time budget
+- **Session length limits**: sets are trimmed to fit your available time, cutting excess volume first and smaller muscles before larger ones
+- **Exercise selection** by stimulus-to-fatigue ratio, using only the equipment in your active gym
+- **Double progression**: add reps within the range until every set hits the top, then add the smallest available load
+- **Fatigue monitoring**: muscles whose performance regresses hold their volume, and widespread regression prompts an early deload
+- Plan overview with the weekly schedule, effort by week, and each muscle's volume against its landmarks
 
 ### Workout Tracking
-- **Real-time workout logging** with set-by-set tracking
-- **Advanced training techniques** - drop sets, rest-pause, and warmup sets
-- **Supersets & circuits** - group exercises with automatic navigation and shared rest times
-- **Smart superset flow** - warmup sets complete before superset rotation begins
-- Rest timer with circular progress indicator and background notifications
-- Exercise replacement (AI-powered or quick swap from library)
-- Add/remove exercises and sets mid-workout
-- **Personal records (PR) detection** for weight and volume
-- Workout state persists even if you switch tabs or leave the app
+- **Today's session** from your plan, or a **Quick Workout** by focus and time
+- Prescribed load and reps for each exercise, with the reason (for example "Hit 12+ reps on every set. Load goes up.")
+- **Advanced techniques**: drop sets, rest-pause, warm-up sets, timed sets
+- **Supersets and circuits** with automatic rotation and shared rest
+- Rest timer with background notifications
+- Exercise swaps ranked by similarity
+- Finish early: only logged work is saved, and unlogged exercises keep their targets
+- Post-workout summary with personal records (weight, reps, volume)
+- In-progress workouts survive app restarts
+
+### Gym Profiles
+- Multiple gyms (home, commercial, hotel) with their own equipment
+- Cable machine weight calculator with pin positions
+- Plate calculator for barbell exercises
+- Dumbbell ranges and weight increments
 
 ### Exercise Library
-- 100+ exercises across all muscle groups
-- Search by name, muscle group, or equipment
-- Alternate names support (e.g., "RDL" finds "Romanian Deadlift")
+- 170+ built-in exercises, searchable by name, alternate name, muscle, or equipment
 - Video links for form reference
-- Custom exercise creation via AI
+- Custom exercises and custom equipment
 
-### Progress Tracking
-- Workout history with calendar view
-- Volume tracking over time
-- Personal records board
-- Exercise-specific progress charts
+### History and Progress
+- Calendar history; add or edit past workouts
+- Weekly volume chart and personal records board
+- Import from FitBod CSV (duplicates are skipped)
 - Export to JSON or CSV
 
-### Sync & Integration
-- **iCloud sync** across all your devices (workouts, gym profiles, exercise preferences)
-- **HealthKit integration** for Apple Health workout logging
-- Workouts and settings persist across app restarts and reinstalls
+### Sync and Integration
+- **iCloud sync** per record through SwiftData and CloudKit (workouts, plans, gyms, preferences)
+- **Apple Health**: completed workouts are saved to Health (write-only)
 
 ## Requirements
 
-- iOS 17.0+
-- Anthropic API key (get one at [console.anthropic.com](https://console.anthropic.com)) or OpenAI API key
+- iOS 26.1+
+- Xcode 27
 
 ## Getting Started
 
 1. Clone the repository
 2. Open `IronPath.xcodeproj` in Xcode
-3. Build and run on your device or simulator
-4. Complete the onboarding flow
-5. Add your Anthropic API key in Profile > AI Configuration
-6. Generate your first workout!
+3. Build and run on a device or simulator
+4. Complete onboarding; it creates your first mesocycle
+5. Start today's session from the Workout tab
+
+### CloudKit
+
+Records sync through the app's CloudKit container. After schema changes, deploy the development schema to production in the CloudKit Console before shipping a release build.
+
+### Testing
+
+Unit tests run against in-memory stores and never touch your data. For simulator testing, these launch arguments start the app with an in-memory store:
+
+| Argument | Effect |
+| -------- | ------ |
+| `-uiTesting` | In-memory store, no CloudKit |
+| `-seedOnboarded` | Skips onboarding with a default profile, gym, and plan |
+| `-seedHistory` | Logs the plan's first week so progression is visible |
 
 ## Architecture
 
-The app follows an **MVVM architecture** with clear separation of concerns:
+MVVM with protocol-based dependency injection (`DependencyContainer`).
 
 ```
 IronPath/
-├── Models/           # Data models (Workout, Exercise, UserProfile, etc.)
-├── Views/            # SwiftUI views organized by feature
-│   ├── Workout/      # Workout generation and display
-│   ├── ActiveWorkout/# In-progress workout tracking
-│   ├── History/      # Workout history and calendar
-│   ├── Progress/     # Analytics and PR tracking
-│   ├── Profile/      # Settings and gym configuration
-│   └── Components/   # Shared UI components
-├── Services/         # Business logic and API integration
-│   ├── AnthropicService    # Claude API integration
-│   ├── WorkoutDataManager  # Workout persistence
-│   ├── CloudSyncManager    # iCloud synchronization
-│   └── HealthKitManager    # Apple Health integration
-├── Protocols/        # Protocol definitions for testability
-└── Utilities/        # Helper classes and managers
+├── Training/       # Deterministic engine: landmarks, splits, selection, mesocycles, progression
+├── Persistence/    # SwiftData document store, CloudKit sync, legacy migration
+├── Models/         # Domain types (Workout, Exercise, UserProfile, GymProfile)
+├── Services/       # Managers on the document store, timers, HealthKit, import
+├── ViewModels/     # @Observable view models
+├── Views/          # SwiftUI views by feature (Workout, Training, ActiveWorkout, History, Profile)
+├── Protocols/      # Service protocols for testability
+├── Data/           # Built-in exercise database
+└── Utilities/      # Logging, weight parsing, environment flags, test seeding
 ```
 
 ## Tech Stack
 
-- **SwiftUI** - Modern declarative UI framework
-- **Combine** - Reactive programming for state management
-- **CloudKit** - iCloud data synchronization
-- **HealthKit** - Apple Health integration
-- **Anthropic Claude API** - AI workout generation with tool use
-- **OpenAI API** - Alternative AI provider support
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+- **SwiftUI** with the Observation framework
+- **SwiftData** with CloudKit sync
+- **HealthKit**
+- **Swift Testing** and XCTest
 
 ## License
 
@@ -106,58 +107,12 @@ This project is proprietary software. All rights reserved.
 
 ## Roadmap
 
-### Workout Experience
 | Feature | Description | Status |
 |---------|-------------|--------|
-| Workout Templates | Save and reuse favorite workouts without AI generation | Planned |
-| Superset/Circuit Support | Group exercises together with shared rest times | ✅ Implemented |
-| Drop Sets / Rest-Pause / Warm-up Sets | Support for advanced training techniques | ✅ Implemented |
-| Smart Superset Navigation | Automatic exercise rotation with warmup set handling | ✅ Implemented |
-| Required Technique Enforcement | AI generates workouts with mandatory advanced techniques | ✅ Implemented |
-| RPE/RIR Tracking | Rate of Perceived Exertion or Reps in Reserve logging | Planned |
-
-### Social & Sharing
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Workout Sharing | Share workouts with friends via link or QR code | Planned |
-| Community Workouts | Browse and try workouts created by others | Planned |
-| Progress Photos | Track visual progress alongside workout data | Planned |
-
-### Analytics & Insights
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Muscle Heatmap | Visual representation of trained muscles over time | Planned |
-| Fatigue Management | Track accumulated fatigue and suggest deloads | Planned |
-| Strength Standards | Compare lifts to population benchmarks | Planned |
-| AI Progress Analysis | Claude-powered insights on your training | Planned |
-
-### Planning & Scheduling
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Workout Calendar | Schedule workouts in advance | Planned |
-| Program Builder | Create multi-week training programs | Planned |
-| Auto-Scheduling | AI suggests optimal workout days based on recovery | Planned |
-
-### Equipment & Exercises
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Barbell Tracking | Track which barbell type used (standard, Olympic, etc.) | Planned |
-| 1RM Calculator | Estimate one-rep max from submaximal sets | Planned |
-| Exercise Tutorials | In-app video demonstrations | Planned |
-| Custom Exercise Builder | Create exercises with your own videos/images | Planned |
-
-### Integration
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Apple Watch App | Log workouts from your wrist | Planned |
-| Shortcuts Integration | Automate workout generation | Planned |
-| Widget Support | Quick workout stats on home screen | Planned |
-| Strava/Garmin Sync | Export to other fitness platforms | Planned |
-
-### Accessibility & UX
-| Feature | Description | Status |
-|---------|-------------|--------|
-| Voice Control | Log sets hands-free | Planned |
-| Offline Mode | Generate workouts without internet (cached exercises) | Planned |
-| Dark Mode Optimization | OLED-friendly true black theme | Planned |
-| Haptic Feedback | Tactile feedback for rest timer and set completion | Planned |
+| Per-set RIR logging | Record actual reps in reserve to tune volume between weeks | Planned |
+| Workout templates | Save and reuse custom workouts outside the plan | Planned |
+| Muscle heatmap | Trained muscles over time | Planned |
+| Strength standards | Compare lifts to population benchmarks | Planned |
+| Apple Watch app | Log sets from the wrist | Planned |
+| Widgets | Next session and weekly volume on the home screen | Planned |
+| Strava/Garmin export | Send workouts to other platforms | Planned |
