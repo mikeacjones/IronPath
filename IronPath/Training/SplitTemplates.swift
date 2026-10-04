@@ -45,14 +45,20 @@ enum SplitTemplates {
         let days = min(max(daysPerWeek, 2), 6)
         let fullBodyA = SessionFocus(name: "Full Body A", muscles: SessionFocus.fullBody.muscles)
         let fullBodyB = SessionFocus(name: "Full Body B", muscles: SessionFocus.fullBody.muscles)
-        let fullBodyC = SessionFocus(name: "Full Body C", muscles: SessionFocus.fullBody.muscles)
+
+        // With 3+ full-body days, big muscles stay in every session and small ones rotate so
+        // each is still hit twice a week without every session running long.
+        let core: [MuscleGroup] = [.quads, .chest, .back, .hamstrings, .shoulders]
+        let rotatingA = SessionFocus(name: "Full Body A", muscles: core + [.biceps, .calves])
+        let rotatingB = SessionFocus(name: "Full Body B", muscles: core + [.triceps, .abs])
+        let rotatingC = SessionFocus(name: "Full Body C", muscles: [.quads, .chest, .back, .shoulders, .biceps, .triceps, .calves, .abs])
 
         switch split {
         case .fullBody:
             switch days {
             case 2: return [fullBodyA, fullBodyB]
-            case 3: return [fullBodyA, fullBodyB, fullBodyC]
-            case 4: return [fullBodyA, fullBodyB, fullBodyA.renamed("Full Body C"), fullBodyB.renamed("Full Body D")]
+            case 3: return [rotatingA, rotatingB, rotatingC]
+            case 4: return [rotatingA, rotatingB, rotatingA.renamed("Full Body C"), rotatingB.renamed("Full Body D")]
             default: return numbered(.upper, .lower, count: days)
             }
         case .upperLower:

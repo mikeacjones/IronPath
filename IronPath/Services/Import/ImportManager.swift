@@ -6,6 +6,8 @@ import Foundation
 struct ImportResult {
     var successCount: Int
     var failedWorkouts: [(ParsedWorkout, Error)]
+    /// Workouts skipped because history already has the same session.
+    var duplicateCount = 0
 
     var hasFailures: Bool {
         !failedWorkouts.isEmpty
@@ -65,21 +67,36 @@ final class ImportManager: ImportManaging {
     // MARK: - Public Methods
 
     func importWorkouts(_ session: ImportSession) async throws -> ImportResult {
-        var successCount = 0
         var failedWorkouts: [(ParsedWorkout, Error)] = []
+        var fingerprints = Set(workoutDataManager.getWorkoutHistory().map(Self.fingerprint))
+        var duplicateCount = 0
+        var toSave: [Workout] = []
 
-        // Import each selected workout
         for parsedWorkout in session.workoutsToImport {
             do {
                 let workout = try convertToWorkout(parsedWorkout, session: session)
-                workoutDataManager.saveWorkout(workout)
-                successCount += 1
+                let fingerprint = Self.fingerprint(workout)
+                if fingerprints.contains(fingerprint) {
+                    duplicateCount += 1
+                } else {
+                    fingerprints.insert(fingerprint)
+                    toSave.append(workout)
+                }
             } catch {
                 failedWorkouts.append((parsedWorkout, error))
             }
         }
 
-        return ImportResult(successCount: successCount, failedWorkouts: failedWorkouts)
+        let saved = workoutDataManager.saveWorkouts(toSave)
+        return ImportResult(successCount: saved, failedWorkouts: failedWorkouts, duplicateCount: duplicateCount)
+    }
+
+    /// Same day, same exercises, same working-set count: treated as the same session.
+    static func fingerprint(_ workout: Workout) -> String {
+        let day = Int(workout.historyDate.timeIntervalSince1970 / 86_400)
+        let exercises = workout.exercises.map(\.exercise.lookupKey).sorted().joined(separator: "|")
+        let sets = workout.exercises.flatMap(\.sets).filter { $0.setType != .warmup }.count
+        return "\(day)#\(exercises)#\(sets)"
     }
 
     // MARK: - Private Methods

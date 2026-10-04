@@ -75,6 +75,36 @@ final class MesocyclePlannerTests: XCTestCase {
         }
     }
 
+    func testThreeDayFullBodyRotatesSmallMusclesTwiceAWeek() {
+        let foci = SplitTemplates.sessions(for: .fullBody, daysPerWeek: 3)
+        for muscle in MuscleGroup.programmable where muscle != .glutes {
+            let frequency = foci.filter { $0.muscles.contains(muscle) }.count
+            XCTAssertGreaterThanOrEqual(frequency, 2, "\(muscle)")
+        }
+        for focus in foci {
+            XCTAssertTrue(focus.muscles.contains(.quads) && focus.muscles.contains(.chest) && focus.muscles.contains(.back), focus.name)
+        }
+    }
+
+    func testTimeCapProtectsBigMusclesStartingVolume() {
+        let result = plan(configuration(days: 3, minutes: 60, split: .fullBody))
+        for muscle in [MuscleGroup.chest, .back, .quads] {
+            let firstWeek = result.weeklyTargets[muscle]?.first ?? 0
+            let start = VolumeLandmarks.forMuscle(muscle).startingSets(for: .intermediate)
+            XCTAssertGreaterThanOrEqual(firstWeek, start, "\(muscle)")
+        }
+    }
+
+    func testFitTrimsExcessFirstThenSmallMuscles() {
+        var sets: [MuscleGroup: Int] = [.chest: 6, .back: 4, .calves: 4, .abs: 4]
+        MesocyclePlanner.fit(&sets, budget: 14, floors: [.chest: 3, .back: 4, .calves: 4, .abs: 4])
+        XCTAssertEqual(sets, [.chest: 3, .back: 4, .calves: 4, .abs: 3])
+
+        sets = [.chest: 6, .back: 4, .calves: 4, .abs: 4]
+        MesocyclePlanner.fit(&sets, budget: 14, floors: [.chest: 6, .back: 4, .calves: 4, .abs: 4])
+        XCTAssertEqual(sets, [.chest: 6, .back: 4, .calves: 2, .abs: 2])
+    }
+
     func testSetCapsPerExerciseAndSession() {
         let result = plan(configuration(days: 2, minutes: 120, split: .upperLower, experience: .advanced))
         for session in result.sessions {

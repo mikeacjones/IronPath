@@ -532,6 +532,11 @@ struct ImportProgressStep: View {
                 Label("\(result.successCount) workouts imported", systemImage: "checkmark")
                     .foregroundStyle(.green)
 
+                if result.duplicateCount > 0 {
+                    Label("\(result.duplicateCount) already in your history, skipped", systemImage: "arrow.uturn.right")
+                        .foregroundStyle(.secondary)
+                }
+
                 if result.hasFailures {
                     Label("\(result.failedWorkouts.count) workouts failed", systemImage: "xmark")
                         .foregroundStyle(.red)

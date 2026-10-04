@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 // MARK: - FitBod CSV Importer
 
@@ -93,35 +94,20 @@ final class FitBodCSVImporter: WorkoutImporter {
 
     /// Parse CSV data into ParsedWorkout objects
     func parse(_ csvData: String) async throws -> [ParsedWorkout] {
-        // Remove UTF-8 BOM if present
-        let cleanedData = csvData.replacingOccurrences(of: "\u{FEFF}", with: "")
+        let records = Self.parseCSV(csvData.replacingOccurrences(of: "\u{FEFF}", with: ""))
 
-        // Split into lines
-        let lines = cleanedData.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-
-        guard !lines.isEmpty else {
+        guard let headers = records.first else {
             throw WorkoutImportError.emptyFile(source: sourceName)
         }
-
-        // Parse header
-        guard let headerLine = lines.first else {
-            throw WorkoutImportError.missingRequiredData(source: sourceName, field: "headers")
-        }
-
-        let headers = parseCSVLine(headerLine)
         let columnIndices = try ColumnIndices.parse(from: headers, source: sourceName)
 
-        // Parse data rows
         var rows: [ParsedRow] = []
-        for (index, line) in lines.dropFirst().enumerated() {
+        for (index, fields) in records.dropFirst().enumerated() {
             do {
-                let row = try parseRow(line, columns: columnIndices, lineNumber: index + 2)
-                rows.append(row)
+                rows.append(try parseRow(fields, columns: columnIndices, lineNumber: index + 2))
             } catch {
-                // Log error but continue parsing other rows
-                print("Warning: Skipping line \(index + 2): \(error.localizedDescription)")
+                // Rows without reps or weight (cardio, timed holds) are expected; keep going.
+                AppLogger.workout.debug("Import skipped row \(index + 2): \(error.localizedDescription)")
             }
         }
 
@@ -137,31 +123,59 @@ final class FitBodCSVImporter: WorkoutImporter {
 
     // MARK: - Private Methods
 
-    private func parseCSVLine(_ line: String) -> [String] {
-        var fields: [String] = []
-        var currentField = ""
+    /// RFC 4180 records: quoted fields may contain commas, doubled quotes, and line breaks.
+    /// Blank lines are dropped.
+    nonisolated static func parseCSV(_ text: String) -> [[String]] {
+        var records: [[String]] = []
+        var record: [String] = []
+        var field = ""
         var insideQuotes = false
+        let characters = Array(text)
+        var index = 0
 
-        for char in line {
-            if char == "\"" {
-                insideQuotes.toggle()
-            } else if char == "," && !insideQuotes {
-                fields.append(currentField.trimmingCharacters(in: .whitespaces))
-                currentField = ""
-            } else {
-                currentField.append(char)
-            }
+        func endField() {
+            record.append(field.trimmingCharacters(in: .whitespaces))
+            field = ""
+        }
+        func endRecord() {
+            endField()
+            if record.contains(where: { !$0.isEmpty }) { records.append(record) }
+            record = []
         }
 
-        // Add last field
-        fields.append(currentField.trimmingCharacters(in: .whitespaces))
-
-        return fields
+        while index < characters.count {
+            let character = characters[index]
+            if insideQuotes {
+                if character == "\"" {
+                    if index + 1 < characters.count, characters[index + 1] == "\"" {
+                        field.append("\"")
+                        index += 1
+                    } else {
+                        insideQuotes = false
+                    }
+                } else {
+                    field.append(character)
+                }
+            } else {
+                switch character {
+                case "\"": insideQuotes = true
+                case ",": endField()
+                case "\n", "\r", "\r\n": endRecord()
+                default: field.append(character)
+                }
+            }
+            index += 1
+        }
+        endRecord()
+        return records
     }
 
-    private func parseRow(_ line: String, columns: ColumnIndices, lineNumber: Int) throws -> ParsedRow {
-        let fields = parseCSVLine(line)
+    /// Accepts both "52.5" and "52,5".
+    private func parseNumber(_ text: String) -> Double? {
+        Double(text) ?? Double(text.replacingOccurrences(of: ",", with: "."))
+    }
 
+    private func parseRow(_ fields: [String], columns: ColumnIndices, lineNumber: Int) throws -> ParsedRow {
         // Extract date
         guard fields.count > columns.date else {
             throw WorkoutImportError.invalidFormat(source: sourceName, details: "Line \(lineNumber): missing date field")
@@ -182,7 +196,7 @@ final class FitBodCSVImporter: WorkoutImporter {
             throw WorkoutImportError.invalidFormat(source: sourceName, details: "Line \(lineNumber): missing reps field")
         }
         let repsString = fields[columns.reps]
-        guard let reps = Int(repsString) else {
+        guard let reps = Int(repsString) ?? parseNumber(repsString).map({ Int($0) }) else {
             throw WorkoutImportError.invalidNumber(source: sourceName, field: "reps", value: repsString)
         }
 
@@ -191,7 +205,7 @@ final class FitBodCSVImporter: WorkoutImporter {
             throw WorkoutImportError.invalidFormat(source: sourceName, details: "Line \(lineNumber): missing weight field")
         }
         let weightString = fields[columns.weight]
-        guard let weight = Double(weightString) else {
+        guard let weight = parseNumber(weightString) else {
             throw WorkoutImportError.invalidNumber(source: sourceName, field: "weight", value: weightString)
         }
 
@@ -205,7 +219,7 @@ final class FitBodCSVImporter: WorkoutImporter {
             : ""
 
         let multiplier = columns.multiplier >= 0 && fields.count > columns.multiplier
-            ? (Double(fields[columns.multiplier]) ?? 1.0)
+            ? (parseNumber(fields[columns.multiplier]) ?? 1.0)
             : 1.0
 
         let set = ParsedSet(
@@ -247,15 +261,16 @@ final class FitBodCSVImporter: WorkoutImporter {
 
         // Convert to ParsedWorkout objects
         return workoutsByDate.map { date, rows in
-            // Group rows by exercise
+            // Group rows by exercise, keeping the order exercises first appear in the file.
+            var order: [String] = []
             var exerciseMap: [String: [ParsedSet]] = [:]
             for row in rows {
+                if exerciseMap[row.exerciseName] == nil { order.append(row.exerciseName) }
                 exerciseMap[row.exerciseName, default: []].append(row.set)
             }
 
-            // Create ParsedExercise objects
-            let exercises = exerciseMap.map { name, sets in
-                ParsedExercise(name: name, sets: sets)
+            let exercises = order.map { name in
+                ParsedExercise(name: name, sets: exerciseMap[name] ?? [])
             }
 
             // Generate workout name from date

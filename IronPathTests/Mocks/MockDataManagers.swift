@@ -14,6 +14,11 @@ final class MockWorkoutDataManager: WorkoutDataManaging {
         workoutHistory.append(workout)
     }
 
+    func saveWorkouts(_ workouts: [Workout]) -> Int {
+        workouts.forEach(saveWorkout)
+        return workouts.count
+    }
+
     func getWorkoutHistory() -> [Workout] {
         return workoutHistory
     }

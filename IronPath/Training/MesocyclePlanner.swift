@@ -46,15 +46,21 @@ struct MesocyclePlanner {
 
         // Fit each session-week to the time budget, keeping sets non-decreasing week to week.
         for day in foci.indices {
+            let frequency = sessionSets[day].keys.reduce(into: [MuscleGroup: Int]()) { result, muscle in
+                result[muscle] = foci.filter { $0.muscles.contains(muscle) }.count
+            }
             for week in 0..<weeks {
-                let total = sessionSets[day].values.reduce(0) { $0 + $1[week] }
-                guard total > budget else { continue }
-                let scale = Double(budget) / Double(total)
-                for muscle in sessionSets[day].keys {
-                    let scaled = max(2, Int((Double(sessionSets[day][muscle]![week]) * scale).rounded(.down)))
-                    let previous = week > 0 ? sessionSets[day][muscle]![week - 1] : 0
-                    sessionSets[day][muscle]![week] = max(scaled, previous)
+                var sets = sessionSets[day].mapValues { $0[week] }
+                let floors = sets.keys.reduce(into: [MuscleGroup: Int]()) { result, muscle in
+                    if week > 0 {
+                        result[muscle] = sessionSets[day][muscle]![week - 1]
+                    } else {
+                        let mev = VolumeLandmarks.forMuscle(muscle).startingSets(for: configuration.experience)
+                        result[muscle] = max(2, Int((Double(mev) / Double(frequency[muscle] ?? 1)).rounded(.up)))
+                    }
                 }
+                Self.fit(&sets, budget: budget, floors: floors)
+                for (muscle, value) in sets { sessionSets[day][muscle]![week] = value }
             }
         }
 
@@ -138,6 +144,30 @@ struct MesocyclePlanner {
 
     static func setBudget(minutes: Int) -> Int {
         max(8, Int((Double(minutes) - warmupMinutes) * 60 / secondsPerSet))
+    }
+
+    /// Trims a session to `budget` sets. Volume above each muscle's floor goes first (largest
+    /// excess first); if that isn't enough, smaller muscles give up sets before larger ones so
+    /// the big lifts keep their productive volume. No muscle drops below two sets.
+    static func fit(_ sets: inout [MuscleGroup: Int], budget: Int, floors: [MuscleGroup: Int]) {
+        var total = sets.values.reduce(0, +)
+        let byLowestPriority = sets.keys.sorted { $0.sessionPriority > $1.sessionPriority }
+
+        while total > budget {
+            let excess = byLowestPriority
+                .map { ($0, sets[$0]! - min(floors[$0] ?? 2, sets[$0]!)) }
+                .filter { $0.1 > 0 }
+                .max { $0.1 < $1.1 }
+            guard let (muscle, _) = excess else { break }
+            sets[muscle]! -= 1
+            total -= 1
+        }
+
+        while total > budget {
+            guard let muscle = byLowestPriority.first(where: { sets[$0]! > 2 }) else { break }
+            sets[muscle]! -= 1
+            total -= 1
+        }
     }
 
     /// Splits `total` into `parts` near-equal integers, larger shares first.

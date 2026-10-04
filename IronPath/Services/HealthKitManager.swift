@@ -65,6 +65,11 @@ class HealthKitManager {
             throw HealthKitError.invalidWorkoutData
         }
 
+        // The authorization prompt reports success even when the user declines writing.
+        guard isAuthorizedToWrite() else {
+            throw HealthKitError.notAuthorized
+        }
+
         // Create the workout
         let workoutConfiguration = HKWorkoutConfiguration()
         workoutConfiguration.activityType = .traditionalStrengthTraining
@@ -94,7 +99,7 @@ class HealthKitManager {
             HKMetadataKeyWorkoutBrandName: "IronPath",
             "WorkoutName": workout.name,
             "TotalVolume": workout.totalVolume,
-            "ExerciseCount": workout.exercises.count
+            "ExerciseCount": workout.exercises.filter(\.hasCompletedWorkingSet).count
         ]
 
         if workout.isDeload {
@@ -126,7 +131,7 @@ enum HealthKitError: LocalizedError {
         case .notAvailable:
             return "HealthKit is not available on this device"
         case .notAuthorized:
-            return "Not authorized to write to HealthKit"
+            return "IronPath isn't allowed to save workouts. Turn on Workouts in Settings > Health > Data Access & Devices > IronPath."
         case .invalidWorkoutData:
             return "Invalid workout data - missing start or end time"
         case .failedToSave:

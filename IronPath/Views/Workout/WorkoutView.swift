@@ -207,7 +207,7 @@ private struct PlanSessionCard: View {
                             .background(Color.orange.opacity(0.15))
                             .foregroundStyle(.orange)
                             .clipShape(Capsule())
-                            .accessibilityLabel("Target \(rir) reps in reserve")
+                            .accessibilityLabel("Target \(rir) \(rir == 1 ? "rep" : "reps") in reserve")
                     } else {
                         Text("Recovery")
                             .font(.subheadline.weight(.bold))

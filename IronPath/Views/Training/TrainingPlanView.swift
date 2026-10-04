@@ -7,6 +7,7 @@ struct TrainingPlanView: View {
     @Environment(DependencyContainer.self) private var dependencies
     @State private var showSetup = false
     @State private var showDeleteConfirmation = false
+    @State private var showDeloadConfirmation = false
 
     private var manager: TrainingPlanManager { dependencies.trainingPlanManager }
 
@@ -48,7 +49,7 @@ struct TrainingPlanView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(plan.isDeload(week: week) ? "Deload" : "Week \(week + 1)")
                             .font(.subheadline.weight(next?.week == week ? .bold : .regular))
-                        Text(plan.targetRIR(week: week).map { "\($0) reps in reserve" } ?? "Half sets, lighter loads")
+                        Text(plan.targetRIR(week: week).map { "\($0) \($0 == 1 ? "rep" : "reps") in reserve" } ?? "Half sets, lighter loads")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -91,8 +92,37 @@ struct TrainingPlanView: View {
         } header: {
             Text("Weekly Sets · Week \(week + 1)")
         } footer: {
-            Text("Bar runs from maintenance volume to maximum recoverable volume; the shaded band is the most productive range. Muscles marked with a warning are losing performance, so their volume holds steady.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("The tick marks the minimum effective volume, the shaded band is the most productive range, and the bar ends at the most you can recover from. Volume starts near the tick and climbs each week. Muscles marked with a warning are losing performance, so their volume holds steady.")
+                if let note = cappedVolumeNote(plan) {
+                    Text(note)
+                }
+            }
         }
+    }
+
+    /// Names muscles whose peak week still falls short of their starting volume target,
+    /// which only happens when sessions are too short to fit the work.
+    private func cappedVolumeNote(_ plan: TrainingPlan) -> String? {
+        let minutes = plan.configuration.sessionMinutes
+        let short = MuscleGroup.programmable.filter { muscle in
+            guard let peak = plan.weeklyTargets[muscle]?.last else { return false }
+            return peak < VolumeLandmarks.forMuscle(muscle).startingSets(for: plan.configuration.experience)
+        }
+        let rising = plan.weeklyTargets.values.contains { ($0.last ?? 0) > ($0.first ?? 0) }
+
+        var sentences: [String] = []
+        if !short.isEmpty {
+            let names = short.map { $0.rawValue.lowercased() }
+            let list = names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + ", and " + names.last!
+            sentences.append("\(minutes)-minute sessions can't fit enough sets for \(list) to grow reliably.")
+        }
+        if !rising {
+            sentences.append("Sessions are full from the first week, so sets can't climb across the mesocycle; progress comes from load, reps, and effort instead.")
+        }
+        guard !sentences.isEmpty else { return nil }
+        sentences.append("Longer sessions or another training day would fix this.")
+        return sentences.joined(separator: " ")
     }
 
     private func sessionSection(_ session: PlannedSession, plan: TrainingPlan) -> some View {
@@ -120,7 +150,13 @@ struct TrainingPlanView: View {
     private func actionsSection(_ plan: TrainingPlan) -> some View {
         Section {
             if let next = manager.nextSlot, !plan.isDeload(week: next.week) {
-                Button("Deload Now") { manager.deloadNow() }
+                Button("Deload Now") { showDeloadConfirmation = true }
+                    .confirmationDialog("Start the deload now?", isPresented: $showDeloadConfirmation, titleVisibility: .visible) {
+                        Button("Deload Now") { manager.deloadNow() }
+                        Button("Cancel", role: .cancel) { }
+                    } message: {
+                        Text("The rest of this mesocycle is skipped. Use this when joints ache, performance keeps dropping, or you can't recover between sessions.")
+                    }
             }
             Button("Rebuild Plan…") { showSetup = true }
             Button("End Plan", role: .destructive) { showDeleteConfirmation = true }
@@ -161,12 +197,18 @@ private struct VolumeRow: View {
                     Capsule()
                         .fill(Color.blue)
                         .frame(width: max(4, width * min(Double(sets), maxValue) / maxValue))
+                    if landmarks.mev > 0 {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.6))
+                            .frame(width: 2, height: 12)
+                            .offset(x: width * Double(landmarks.mev) / maxValue - 1)
+                    }
                 }
             }
             .frame(height: 8)
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue("\(sets) sets per week. Productive range \(landmarks.mavLow) to \(landmarks.mavHigh), maximum \(landmarks.mrv).")
+        .accessibilityValue("\(sets) sets per week. Minimum effective \(landmarks.mev), productive range \(landmarks.mavLow) to \(landmarks.mavHigh), maximum \(landmarks.mrv).")
     }
 }

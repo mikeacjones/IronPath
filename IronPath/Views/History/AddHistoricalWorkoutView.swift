@@ -25,7 +25,8 @@ struct AddHistoricalWorkoutView: View {
             startedAt: Date(),
             completedAt: Date(),
             notes: "",
-            isDeload: false
+            isDeload: false,
+            weightUnit: GymSettings.shared.preferredWeightUnit
         )
         _editorViewModel = State(initialValue: WorkoutEditorViewModel(workout: emptyWorkout))
     }
@@ -178,10 +179,10 @@ struct AddHistoricalWorkoutView: View {
             completedAt: workoutDate,
             notes: notes,
             isDeload: isDeload,
-            weightUnit: dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+            weightUnit: editorViewModel.workout.weightUnit
         )
 
-        WorkoutDataManager.shared.saveWorkout(workout)
+        dependencies.workoutDataManager.saveWorkout(workout)
         onSave()
         dismiss()
     }

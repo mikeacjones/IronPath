@@ -29,9 +29,22 @@
 		F78521EF2EE7881300BBEBA1 /* IronPathUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IronPathUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F775B1E53072AF07003D3255 /* Exceptions for "IronPath" folder in "IronPath" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F78521D32EE7881200BBEBA1 /* IronPath */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		F78521D62EE7881200BBEBA1 /* IronPath */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F775B1E53072AF07003D3255 /* Exceptions for "IronPath" folder in "IronPath" target */,
+			);
 			path = IronPath;
 			sourceTree = "<group>";
 		};
@@ -281,7 +294,8 @@
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = CLAUDE.md;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "IronPath can read your workout history from Apple Health to provide better workout recommendations.";
+				INFOPLIST_FILE = IronPath/Info.plist;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "IronPath only saves workouts to Apple Health and does not read your health data.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "IronPath uses HealthKit to save your completed workouts and estimated calories burned to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -320,7 +334,8 @@
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = CLAUDE.md;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "IronPath can read your workout history from Apple Health to provide better workout recommendations.";
+				INFOPLIST_FILE = IronPath/Info.plist;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "IronPath only saves workouts to Apple Health and does not read your health data.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "IronPath uses HealthKit to save your completed workouts and estimated calories burned to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

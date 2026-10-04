@@ -18,6 +18,10 @@ protocol WorkoutDataManaging: AnyObject, Sendable {
     /// Save a completed workout to history
     func saveWorkout(_ workout: Workout)
 
+    /// Save many workouts in one write; returns how many were new
+    @discardableResult
+    func saveWorkouts(_ workouts: [Workout]) -> Int
+
     /// Get all workout history
     func getWorkoutHistory() -> [Workout]
 
