@@ -353,7 +353,7 @@ struct TierInputRow: View {
     }
 
     private func commitWeight() {
-        if let value = Double(weightText), value > 0 {
+        if let value = WeightConverter.parse(weightText), value > 0 {
             tier.plateWeight = value
         } else if weightText.isEmpty {
             // Keep minimum of 1 if cleared

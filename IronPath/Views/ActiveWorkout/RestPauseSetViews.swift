@@ -97,7 +97,7 @@ struct RestPauseSetRow: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                     .onChange(of: weight) { _, newValue in
-                        if let weightValue = Double(newValue) {
+                        if let weightValue = WeightConverter.parse(newValue) {
                             var updatedSet = set
                             updatedSet.weight = weightValue
                             onUpdate(updatedSet)
@@ -304,7 +304,7 @@ struct MiniSetRow: View {
         var updatedMiniSet = miniSet
 
         if !miniSet.isCompleted {
-            updatedMiniSet.actualReps = Int(reps)
+            updatedMiniSet.actualReps = Int(reps) ?? miniSet.targetReps
             updatedMiniSet.completedAt = Date()
         } else {
             updatedMiniSet.completedAt = nil

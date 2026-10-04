@@ -226,6 +226,9 @@ struct ActiveWorkoutView: View {
                     // Also navigate to next exercise in group
                     viewModel.updateExerciseAndNavigateToNext(updatedExercise)
                 },
+                onAutosave: { updatedExercise in
+                    viewModel.updateExercise(updatedExercise, dismissSheet: false)
+                },
                 groupInfo: groupInfo,
                 onNavigateToNextInGroup: nil, // Navigation now handled by onUpdateWithoutDismiss
                 nextExerciseInGroup: nextExercise,

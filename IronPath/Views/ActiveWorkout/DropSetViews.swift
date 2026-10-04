@@ -212,7 +212,7 @@ struct DropEntryRow: View {
                 .frame(width: 60)
                 .onChange(of: weight) { _, newValue in
                     var updatedDrop = drop
-                    updatedDrop.actualWeight = Double(newValue)
+                    updatedDrop.actualWeight = WeightConverter.parse(newValue)
                     if !isLiveWorkout && !isPendingWorkout && updatedDrop.completedAt == nil {
                         updatedDrop.completedAt = Date()
                     }
@@ -259,8 +259,8 @@ struct DropEntryRow: View {
         var updatedDrop = drop
 
         if !drop.isCompleted {
-            updatedDrop.actualWeight = Double(weight)
-            updatedDrop.actualReps = Int(reps)
+            updatedDrop.actualWeight = WeightConverter.parse(weight) ?? drop.targetWeight
+            updatedDrop.actualReps = Int(reps) ?? drop.targetReps
             updatedDrop.completedAt = Date()
         } else {
             updatedDrop.completedAt = nil

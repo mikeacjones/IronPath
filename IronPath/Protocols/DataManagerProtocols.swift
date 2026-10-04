@@ -222,12 +222,6 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
     /// Stop the timer and return final duration
     func stopTimer() -> TimeInterval?
 
-    /// Pause the timer
-    func pauseTimer()
-
-    /// Resume the timer
-    func resumeTimer()
-
     /// Cancel the timer without returning duration
     func cancelTimer()
 }

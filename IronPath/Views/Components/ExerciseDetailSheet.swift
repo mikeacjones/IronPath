@@ -8,6 +8,8 @@ struct ExerciseDetailSheet: View {
     @Environment(DependencyContainer.self) private var dependencies
     @Environment(\.dismiss) var dismiss
     private let workoutWeightUnit: WeightUnit
+    /// Persists progress while the sheet stays open, so a killed app doesn't lose logged sets.
+    private let onAutosave: ((WorkoutExercise) -> Void)?
 
     /// Tracks whether changes have been saved to prevent double-save
     @State private var hasSaved = false
@@ -16,6 +18,7 @@ struct ExerciseDetailSheet: View {
         exercise: WorkoutExercise,
         onUpdate: @escaping (WorkoutExercise) -> Void,
         onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)? = nil,
+        onAutosave: ((WorkoutExercise) -> Void)? = nil,
         groupInfo: ExerciseGroupInfo? = nil,
         onNavigateToNextInGroup: (() -> Void)? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
@@ -39,6 +42,7 @@ struct ExerciseDetailSheet: View {
         vm.onNavigateToNextInGroup = onNavigateToNextInGroup
         _viewModel = State(initialValue: vm)
         self.workoutWeightUnit = workoutWeightUnit ?? .pounds
+        self.onAutosave = onAutosave
     }
 
     var body: some View {
@@ -76,6 +80,9 @@ struct ExerciseDetailSheet: View {
             .onDisappear {
                 guard !hasSaved else { return }
                 viewModel.saveAndDismiss()
+            }
+            .onChange(of: viewModel.exercise.sets.map(\.isCompleted)) { _, _ in
+                onAutosave?(viewModel.exercise)
             }
         }
     }

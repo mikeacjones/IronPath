@@ -244,7 +244,7 @@ struct PlateCalculatorView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                     .onChange(of: customWeightText) { _, newValue in
-                        if let weight = Double(newValue) {
+                        if let weight = WeightConverter.parse(newValue) {
                             localMachineWeight = weight
                             saveMachineWeight()
                         }

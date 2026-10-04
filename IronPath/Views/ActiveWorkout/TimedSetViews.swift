@@ -181,7 +181,7 @@ struct TimedSetRow: View {
     }
 
     private func formatWeight(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: weightUnit, includeUnit: false)
+        WeightConverter.format(weight, unit: weightUnit, includeUnit: false, usesGrouping: false)
     }
 }
 

@@ -97,6 +97,19 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertNil(sut.selectedExercise)
     }
 
+    func testAutosaveFromOpenSheet_PersistsActiveWorkout() {
+        mockActiveWorkoutManager.startWorkout(sut.workout)
+        sut.selectedExercise = sut.workout.exercises[0]
+        var logged = sut.workout.exercises[0]
+        logged.sets[0].actualReps = 10
+        logged.sets[0].completedAt = Date()
+
+        sut.updateExercise(logged, dismissSheet: false)
+
+        XCTAssertNotNil(sut.selectedExercise)
+        XCTAssertEqual(mockActiveWorkoutManager.activeWorkout?.exercises[0].sets[0].isCompleted, true)
+    }
+
     func testUpdateExercise_WithoutDismissSheet_KeepsSelectedExercise() {
         sut.selectedExercise = sut.workout.exercises[0]
         let updatedExercise = sut.workout.exercises[0]

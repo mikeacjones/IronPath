@@ -52,7 +52,7 @@ struct WeightInputView: View {
     }
 
     private var isInvalidCableWeight: Bool {
-        guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
+        guard equipment == .cables, let weightValue = WeightConverter.parse(weight), weightValue > 0 else {
             return false
         }
         let config = GymSettings.shared.cableConfig(for: exerciseName)
@@ -60,7 +60,7 @@ struct WeightInputView: View {
     }
 
     private var currentWeightBreakdown: (pin: Int, freeWeight: Double)? {
-        guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
+        guard equipment == .cables, let weightValue = WeightConverter.parse(weight), weightValue > 0 else {
             return nil
         }
         let config = GymSettings.shared.cableConfig(for: exerciseName)
@@ -82,7 +82,7 @@ struct WeightInputView: View {
                             .stroke(isInvalidCableWeight ? Color.orange : Color.clear, lineWidth: 2)
                     )
                     .onChange(of: weight) { _, newValue in
-                        if let weightValue = Double(newValue) {
+                        if let weightValue = WeightConverter.parse(newValue) {
                             onWeightChanged(weightValue)
                         }
                     }
@@ -198,7 +198,7 @@ struct AddedWeightInputView: View {
                 .onChange(of: weight) { _, newValue in
                     if newValue.isEmpty {
                         onWeightChanged(nil)
-                    } else if let weightValue = Double(newValue) {
+                    } else if let weightValue = WeightConverter.parse(newValue) {
                         onWeightChanged(weightValue)
                     }
                 }

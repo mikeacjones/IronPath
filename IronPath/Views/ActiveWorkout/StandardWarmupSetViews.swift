@@ -128,7 +128,7 @@ struct StandardSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: WeightConverter.parse(weight) ?? 0,
                     exerciseName: exerciseName,
                     weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
@@ -138,7 +138,7 @@ struct StandardSetRow: View {
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: WeightConverter.parse(weight) ?? 0,
                     equipment: equipment,
                     exerciseName: exerciseName,
                     weightUnitOverride: weightUnit,
@@ -152,12 +152,11 @@ struct StandardSetRow: View {
         var updatedSet = set
 
         if !isCompleted {
-            if let weightValue = Double(weight) {
+            if let weightValue = WeightConverter.parse(weight) {
                 updatedSet.weight = weightValue
             }
-            if let repsValue = Int(reps) {
-                updatedSet.actualReps = repsValue
-            }
+            // A set only counts as complete with reps recorded, so an empty field falls back to the target.
+            updatedSet.actualReps = Int(reps) ?? updatedSet.actualReps ?? set.targetReps
             updatedSet.completedAt = Date()
 
             if !suppressRestTimer && !isLastSet {
@@ -290,7 +289,7 @@ struct WarmupSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: WeightConverter.parse(weight) ?? 0,
                     exerciseName: exerciseName,
                     weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
@@ -300,7 +299,7 @@ struct WarmupSetRow: View {
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: WeightConverter.parse(weight) ?? 0,
                     equipment: equipment,
                     exerciseName: exerciseName,
                     weightUnitOverride: weightUnit
@@ -313,12 +312,11 @@ struct WarmupSetRow: View {
         var updatedSet = set
 
         if !isCompleted {
-            if let weightValue = Double(weight) {
+            if let weightValue = WeightConverter.parse(weight) {
                 updatedSet.weight = weightValue
             }
-            if let repsValue = Int(reps) {
-                updatedSet.actualReps = repsValue
-            }
+            // A set only counts as complete with reps recorded, so an empty field falls back to the target.
+            updatedSet.actualReps = Int(reps) ?? updatedSet.actualReps ?? set.targetReps
             updatedSet.completedAt = Date()
 
             if !suppressRestTimer && !isLastSet {

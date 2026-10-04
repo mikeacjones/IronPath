@@ -18,7 +18,8 @@ struct WeightConverter {
         _ weight: Double,
         unit: WeightUnit,
         includeUnit: Bool = true,
-        decimalPlaces: Int? = nil
+        decimalPlaces: Int? = nil,
+        usesGrouping: Bool = true
     ) -> String {
         // Auto-detect decimal places if not specified
         let places: Int
@@ -40,6 +41,7 @@ struct WeightConverter {
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = places
         formatter.maximumFractionDigits = places
+        formatter.usesGroupingSeparator = usesGrouping
 
         let formattedNumber = formatter.string(from: NSNumber(value: weight)) ?? "\(weight)"
 
@@ -68,6 +70,23 @@ struct WeightConverter {
         } else {
             return baseFormat
         }
+    }
+
+    // MARK: - Parsing
+
+    /// Reads a weight typed by the user or produced by `format`, which is locale-aware
+    /// ("1,000" or "52,5" depending on region). Plain "52.5" always works too.
+    static func parse(_ text: String, locale: Locale = .current) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        if let value = Double(trimmed) { return value }
+
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        if let number = formatter.number(from: trimmed) { return number.doubleValue }
+
+        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
     }
 
     // MARK: - Conversion

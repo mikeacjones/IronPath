@@ -80,13 +80,13 @@ struct WeightInputField: View {
     private func updateWeight(from text: String) {
         if text.isEmpty {
             weight = nil
-        } else if let value = Double(text), value >= 0 {
+        } else if let value = WeightConverter.parse(text), value >= 0 {
             weight = value
         }
     }
 
     private func formatWeightForDisplay(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: unit, includeUnit: false)
+        WeightConverter.format(weight, unit: unit, includeUnit: false, usesGrouping: false)
     }
 }
 

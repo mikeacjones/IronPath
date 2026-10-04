@@ -133,14 +133,14 @@ final class ExerciseTimerManager {
         self.startTime = Date()
         self.timerCompleteCallback = onComplete
 
-        // Start main timer (update every 0.1 seconds for smooth UI)
         timer?.invalidate()
-        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             Task { @MainActor in
                 self.mainTimerTick()
             }
         }
+        newTimer.tolerance = 0.05
         timer = newTimer
         RunLoop.current.add(newTimer, forMode: .common)
     }
@@ -164,36 +164,9 @@ final class ExerciseTimerManager {
         exerciseName = ""
         setNumber = 0
         totalDuration = 0
+        timerCompleteCallback = nil
 
         return finalDuration
-    }
-
-    /// Pause the timer (preserves current elapsed time)
-    func pauseTimer() {
-        guard isActive, !isCountdown else { return }
-        timer?.invalidate()
-        timer = nil
-    }
-
-    /// Resume the timer from paused state
-    func resumeTimer() {
-        guard isActive, !isCountdown, timer == nil else { return }
-
-        // Recalculate start time to account for paused duration
-        if let startTime = startTime {
-            let pausedElapsed = Date().timeIntervalSince(startTime)
-            self.startTime = Date().addingTimeInterval(-pausedElapsed)
-        }
-
-        // Restart timer
-        let newTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            Task { @MainActor in
-                self.mainTimerTick()
-            }
-        }
-        timer = newTimer
-        RunLoop.current.add(newTimer, forMode: .common)
     }
 
     /// Cancel the timer without returning a duration
@@ -208,6 +181,7 @@ final class ExerciseTimerManager {
         setNumber = 0
         totalDuration = 0
         countdownCompleteCallback = nil
+        timerCompleteCallback = nil
     }
 
     // MARK: - Private Methods
@@ -236,7 +210,7 @@ final class ExerciseTimerManager {
         }
     }
 
-    /// Called every 0.1 seconds during main timer
+    /// Called on each tick of the main timer
     private func mainTimerTick() {
         timerTick &+= 1
 
