@@ -35,4 +35,16 @@ struct WorkoutVolumeTests {
         #expect(workoutExercise.totalVolume == 1000)
         #expect(workout.totalVolume == 1000)
     }
+
+    @Test
+    func warmupsAndUnfinishedSetsAreNotVolume() {
+        let exercise = Exercise(name: "Hack Squat", primaryMuscleGroups: [.quads], equipment: .legPress)
+        let warmup = ExerciseSet(setNumber: 1, setType: .warmup, targetReps: 8, actualReps: 8, weight: 25, completedAt: Date())
+        let working = ExerciseSet(setNumber: 2, targetReps: 10, actualReps: 10, weight: 100, completedAt: Date())
+        let unfinished = ExerciseSet(setNumber: 3, targetReps: 10, actualReps: 10, weight: 100)
+
+        let workoutExercise = WorkoutExercise(exercise: exercise, sets: [warmup, working, unfinished], orderIndex: 0)
+
+        #expect(workoutExercise.totalVolume == 1000)
+    }
 }

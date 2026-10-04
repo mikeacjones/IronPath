@@ -93,13 +93,9 @@ struct StandaloneExerciseCard: View {
                 }
             }
 
-            HStack {
-                Text("\(exercise.sets.count) sets")
-                Text("•")
-                Text("\(exercise.sets.first?.actualReps ?? exercise.sets.first?.targetReps ?? 0) reps")
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text(exercise.targetSummary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -250,7 +246,7 @@ struct GroupExerciseRow: View {
             Text(exercise.exercise.name)
                 .font(.subheadline)
                 .fontWeight(.medium)
-            Text("\(exercise.sets.count) sets × \(exercise.sets.first?.targetReps ?? 0) reps")
+            Text(exercise.targetSummary)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

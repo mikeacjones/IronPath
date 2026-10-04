@@ -114,6 +114,19 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
     }
 
+    func testFinishWorkoutEarly_SavesOnlyLoggedWork() {
+        sut.workout.exercises[0].sets[0].actualReps = 10
+        sut.workout.exercises[0].sets[0].completedAt = Date()
+        let totalSets = sut.workout.exercises.flatMap(\.sets).count
+
+        sut.finishWorkout()
+
+        let saved = mockWorkoutDataManager.savedWorkouts.first
+        XCTAssertEqual(saved?.exercises.count, 1)
+        XCTAssertEqual(saved?.exercises.first?.sets.count, 1)
+        XCTAssertEqual(sut.unloggedWorkForSummary, UnloggedWork(exercises: 1, sets: totalSets - 1))
+    }
+
     func testFinishWorkout_SetsCompletedAt() {
         sut.finishWorkout()
 

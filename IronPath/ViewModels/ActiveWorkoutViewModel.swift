@@ -28,6 +28,7 @@ final class ActiveWorkoutViewModel {
 
     /// The completed workout to display in summary
     var completedWorkoutForSummary: Workout?
+    var unloggedWorkForSummary: UnloggedWork = .none
 
     /// Whether we're in the process of finishing (prevents double-tap)
     var isFinishing: Bool = false
@@ -152,7 +153,8 @@ final class ActiveWorkoutViewModel {
         // Clear user's group rest preference so next workout starts fresh
         restTimerManager.clearGroupRestPreference()
 
-        var completedWorkout = workout
+        unloggedWorkForSummary = workout.unloggedWork
+        var completedWorkout = workout.trimmedToLoggedWork()
         completedWorkout.completedAt = Date()
 
         // Set the workout for summary BEFORE saving and showing sheet

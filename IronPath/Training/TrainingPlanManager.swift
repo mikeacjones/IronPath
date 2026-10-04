@@ -130,7 +130,7 @@ final class TrainingPlanManager {
         let key = Exercise.lookupKey(for: exerciseName)
         var result: [ExerciseExposure] = []
         for workout in workouts.history.reversed() where workout.isCompleted {
-            guard let exercise = workout.exercises.first(where: { $0.exercise.lookupKey == key }) else { continue }
+            guard let exercise = workout.exercises.first(where: { $0.exercise.lookupKey == key && $0.hasCompletedWorkingSet }) else { continue }
             result.append(ExerciseExposure(
                 exercise: exercise,
                 unit: workout.weightUnit,

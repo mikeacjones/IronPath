@@ -10,7 +10,9 @@ struct IronPathApp: App {
         if !AppEnvironment.usesEphemeralStorage {
             LegacyDataMigrator.migrateLocalDataIfNeeded(store: .shared)
         }
-        _appState = State(initialValue: AppState(store: .shared, defaults: AppEnvironment.defaults))
+        let appState = AppState(store: .shared, defaults: AppEnvironment.defaults)
+        UITestSeeder.seedIfRequested(appState: appState, dependencies: .shared)
+        _appState = State(initialValue: appState)
         _dependencyContainer = State(initialValue: DependencyContainer.shared)
     }
 

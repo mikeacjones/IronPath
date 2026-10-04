@@ -289,6 +289,19 @@ extension WorkoutDataManager {
                 if let previousMax {
                     if maxWeight > previousMax + 0.01 {
                         prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .weight, newValue: maxWeight, previousValue: previousMax))
+                    } else {
+                        let reps = completedSets.filter { ($0.weight ?? 0) >= maxWeight - 0.01 }.compactMap(\.actualReps).max() ?? 0
+                        let previousReps = previous.flatMap { entry in
+                            entry.exercise.sets
+                                .filter { set in
+                                    guard set.isCompleted, set.setType != .warmup, let weight = set.weight else { return false }
+                                    return WeightUnit.convert(weight, from: entry.unit, to: currentUnit) >= maxWeight - 0.01
+                                }
+                                .compactMap(\.actualReps)
+                        }.max()
+                        if let previousReps, reps > previousReps {
+                            prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .reps, newValue: Double(reps), previousValue: Double(previousReps)))
+                        }
                     }
                 } else {
                     prs.append(WorkoutPR(exerciseName: workoutExercise.exercise.name, type: .weight, newValue: maxWeight, previousValue: nil))

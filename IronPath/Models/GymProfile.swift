@@ -63,6 +63,10 @@ struct GymProfile: Codable, Identifiable, Equatable {
     // Per-exercise single-sided flag (for T-bar row, landmine exercises, etc.)
     var exerciseSingleSided: [String: Bool] = [:]
 
+    /// Version of the `SpecificMachine` list this profile's machine selection was made against.
+    var machineCatalogVersion: Int = GymProfile.currentMachineCatalogVersion
+    static let currentMachineCatalogVersion = 2
+
     // Explicit memberwise initializer (required since we have custom Decodable init)
     init(
         id: UUID = UUID(),
@@ -219,6 +223,11 @@ struct GymProfile: Codable, Identifiable, Equatable {
         let unit = try container.decodeIfPresent(WeightUnit.self, forKey: .preferredWeightUnit) ?? .pounds
         preferredWeightUnit = unit
         availableMachines = try container.decodeLenientSet(SpecificMachine.self, forKey: .availableMachines) ?? []
+        let catalogVersion = try container.decodeIfPresent(Int.self, forKey: .machineCatalogVersion) ?? 1
+        if catalogVersion < 2 && availableEquipment.contains(.cables) {
+            availableMachines.formUnion(SpecificMachine.addedInCatalogV2)
+        }
+        machineCatalogVersion = Self.currentMachineCatalogVersion
         defaultCableConfig = (try? container.decodeIfPresent(CableMachineConfig.self, forKey: .defaultCableConfig)) ?? .defaultConfig
         cableMachineConfigs = (try? container.decodeIfPresent([String: CableMachineConfig].self, forKey: .cableMachineConfigs)) ?? [:]
         dumbbellIncrement = try container.decodeIfPresent(Double.self, forKey: .dumbbellIncrement) ?? Self.defaultDumbbellIncrement(for: unit)

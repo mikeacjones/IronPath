@@ -43,6 +43,8 @@ struct ExerciseSelector {
         )
     }
 
+    private static let compoundFirstMuscles: Set<MuscleGroup> = [.chest, .back, .quads]
+
     private static let excludedKeywords = [
         "running", "cycling", "jump rope", "battle rope", "slam", "throw", "chest pass", "wall ball",
         "snatch", "clean", "swing", "jump", "burpee", "mountain climber", "get-up", "farmer",
@@ -55,10 +57,9 @@ struct ExerciseSelector {
         if environment.preference(exercise.name) == .doNotSuggest { return false }
         if let customID = exercise.customEquipmentId {
             if !environment.customEquipmentIDs.contains(customID) { return false }
+        } else if let machine = exercise.specificMachine {
+            if !environment.availableMachines.contains(machine) { return false }
         } else if exercise.equipment != .bodyweightOnly && !environment.availableEquipment.contains(exercise.equipment) {
-            return false
-        }
-        if let machine = exercise.specificMachine, !environment.availableMachines.contains(machine) {
             return false
         }
         if environment.experience == .beginner && exercise.difficulty == .advanced {
@@ -98,6 +99,7 @@ struct ExerciseSelector {
         if name.contains("front raise") { score -= 3 }
         if name.contains("push-up") || name.contains("diamond") { score -= 1 }
         if name.contains("shrug") && muscle != .traps { score -= 3 }
+        if name.contains("assisted") && environment.experience != .beginner { score -= 3 }
 
         switch environment.experience {
         case .beginner where exercise.difficulty == .intermediate && exercise.equipment == .barbell: score -= 0.5
@@ -163,6 +165,10 @@ struct ExerciseSelector {
         seed: Int
     ) -> Double {
         var value = score(exercise, for: muscle, sessionMuscles: sessionMuscles)
+        // Big muscles should anchor on a compound lift before isolation work is added.
+        if chosen.isEmpty && Self.compoundFirstMuscles.contains(muscle) {
+            value += exercise.isCompound ? 2.5 : -1.5
+        }
         if chosen.contains(where: { $0.movementPattern == exercise.movementPattern }) { value -= 2.5 }
         if chosen.contains(where: { $0.equipment == exercise.equipment }) { value -= 1 }
         if avoid.contains(exercise.lookupKey) { value -= 2 }

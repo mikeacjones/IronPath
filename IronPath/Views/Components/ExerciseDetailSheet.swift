@@ -112,6 +112,28 @@ struct ExerciseDetailSheet: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+
+            if let prescription = viewModel.exercise.prescription {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label {
+                        Text("Target \(prescription.repRangeText) reps" + (prescription.targetRIR.map { " · " + EffortSchedule.describe(rir: $0) } ?? ""))
+                    } icon: {
+                        Image(systemName: "target")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    if let note = prescription.progressionNote, !note.isEmpty {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.blue.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("exercise_prescription")
+            }
         }
         .padding(.horizontal)
     }

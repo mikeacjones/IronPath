@@ -277,16 +277,26 @@ enum SpecificMachine: String, Codable, CaseIterable, Hashable {
     case gluteKickback = "Glute Kickback Machine"
     case hipAdduction = "Hip Adduction Machine"
     case hipAbduction = "Hip Abduction Machine"
+    case legExtension = "Leg Extension Machine"
+    case legCurl = "Leg Curl Machine"
+    case lateralRaise = "Lateral Raise Machine"
+    case bicepCurl = "Bicep Curl Machine"
+    case assistedPullUp = "Assisted Pull-Up Machine"
+    case plateLoaded = "Plate-Loaded Machines (Hammer Strength)"
+
+    /// Machines added after the original list. Profiles saved before they existed get them
+    /// when the profile has a cable station, since those exercises used to count as cable work.
+    static let addedInCatalogV2: Set<SpecificMachine> = [.legExtension, .legCurl, .lateralRaise, .bicepCurl, .assistedPullUp, .plateLoaded]
 
     /// The weight configuration for this specific machine
     var weightConfiguration: CustomEquipment.WeightConfiguration {
         switch self {
-        case .hackSquat:
-            // Hack squat is plate loaded
+        case .hackSquat, .plateLoaded:
             return .plateLoaded
         case .pecDeck, .chestPress, .shoulderPress, .reversePecDeck,
              .dipMachine, .seatedCalfRaise, .standingCalfRaise,
-             .gluteKickback, .hipAdduction, .hipAbduction:
+             .gluteKickback, .hipAdduction, .hipAbduction,
+             .legExtension, .legCurl, .lateralRaise, .bicepCurl, .assistedPullUp:
             // Most gym machines use pin selector
             return .pinSelector
         }
@@ -317,6 +327,18 @@ enum SpecificMachine: String, Codable, CaseIterable, Hashable {
             return ["Hip Adduction Machine"]
         case .hipAbduction:
             return ["Hip Abduction Machine"]
+        case .legExtension:
+            return ["Leg Extensions"]
+        case .legCurl:
+            return ["Lying Leg Curl", "Seated Leg Curl"]
+        case .lateralRaise:
+            return ["Machine Lateral Raise"]
+        case .bicepCurl:
+            return ["Machine Bicep Curl"]
+        case .assistedPullUp:
+            return ["Assisted Pull-Up Machine"]
+        case .plateLoaded:
+            return ["Hammer Strength Chest Press", "Hammer Strength Incline Press", "Hammer Strength Row", "Hammer Strength Shoulder Press", "Hammer Strength V-Squat"]
         }
     }
 }

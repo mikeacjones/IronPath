@@ -6,12 +6,13 @@ final class MesocyclePlannerTests: XCTestCase {
 
     private func environment(
         equipment: Set<Equipment> = Set(Equipment.allCases),
+        machines: Set<SpecificMachine> = Set(SpecificMachine.allCases),
         experience: FitnessLevel = .intermediate,
         preference: @escaping (String) -> ExerciseSuggestionPreference = { _ in .normal }
     ) -> TrainingEnvironment {
         TrainingEnvironment(
             availableEquipment: equipment,
-            availableMachines: Set(SpecificMachine.allCases),
+            availableMachines: machines,
             customEquipmentIDs: [],
             experience: experience,
             preference: preference
@@ -98,12 +99,38 @@ final class MesocyclePlannerTests: XCTestCase {
     }
 
     func testRespectsEquipmentAndBlockedExercises() {
-        let env = environment(equipment: [.dumbbells, .bench], preference: { $0 == "Dumbbell Bench Press" ? .doNotSuggest : .normal })
+        let env = environment(equipment: [.dumbbells, .bench], machines: [], preference: { $0 == "Dumbbell Bench Press" ? .doNotSuggest : .normal })
         let result = plan(configuration(), env: env)
         for exercise in result.sessions.flatMap({ $0.exercises.map(\.exercise) }) {
             XCTAssertTrue([.dumbbells, .bench, .bodyweightOnly].contains(exercise.equipment), exercise.name)
             XCTAssertNotEqual(exercise.name, "Dumbbell Bench Press")
         }
+    }
+
+    func testBigMusclesAnchorOnACompound() {
+        for split in WorkoutSplit.allCases {
+            let result = plan(configuration(split: split))
+            for session in result.sessions {
+                for muscle in [MuscleGroup.chest, .back, .quads] {
+                    let picks = session.exercises.filter { $0.targetMuscle == muscle }
+                    guard !picks.isEmpty else { continue }
+                    XCTAssertTrue(picks.contains { $0.exercise.isCompound }, "\(split) \(session.focus.name) \(muscle): \(picks.map(\.exercise.name))")
+                }
+            }
+        }
+    }
+
+    func testMachineExercisesNeedTheMachine() {
+        let env = TrainingEnvironment(
+            availableEquipment: [.barbell, .dumbbells, .cables, .bench, .pullUpBar],
+            availableMachines: [],
+            customEquipmentIDs: [],
+            experience: .intermediate,
+            preference: { _ in .normal }
+        )
+        let result = plan(configuration(), env: env)
+        let machineExercises = result.sessions.flatMap(\.exercises).filter { $0.exercise.specificMachine != nil }
+        XCTAssertTrue(machineExercises.isEmpty, machineExercises.map(\.exercise.name).joined(separator: ", "))
     }
 
     func testBeginnersDoNotGetAdvancedExercises() {

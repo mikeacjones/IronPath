@@ -153,7 +153,7 @@ struct SummaryStatsGrid: View {
             HStack(spacing: 16) {
                 CompletionStatCard(
                     icon: "figure.strengthtraining.traditional",
-                    value: "\(workout.exercises.count)",
+                    value: "\(workout.exercises.filter(\.hasCompletedWorkingSet).count)",
                     label: "Exercises",
                     color: .orange
                 )

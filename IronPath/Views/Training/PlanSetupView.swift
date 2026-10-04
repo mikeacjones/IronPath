@@ -31,7 +31,12 @@ struct PlanSetupView: View {
                 } header: {
                     Text("Schedule")
                 } footer: {
-                    Text("Week: " + preview.map(\.name).joined(separator: " · "))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Week: " + preview.map(\.name).joined(separator: " · "))
+                        if let note = SplitTemplates.adjustmentNote(for: split, daysPerWeek: daysPerWeek) {
+                            Text(note)
+                        }
+                    }
                 }
 
                 Section {

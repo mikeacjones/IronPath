@@ -30,13 +30,21 @@ enum WorkoutInsights {
     }
 
     /// A short, factual recap: work done, PRs, and what to aim for next time.
-    static func summary(for workout: Workout, prs: [WorkoutPR], previous: Workout?) -> String {
-        let completedExercises = workout.exercises.filter { $0.sets.contains { $0.isCompleted } }
+    static func summary(for workout: Workout, prs: [WorkoutPR], previous: Workout?, unlogged: UnloggedWork? = nil) -> String {
+        let unlogged = unlogged ?? workout.unloggedWork
+        let completedExercises = workout.exercises.filter(\.hasCompletedWorkingSet)
         let workingSets = workout.exercises.flatMap(\.sets).filter { $0.isCompleted && $0.setType != .warmup }
         let volume = WeightConverter.format(workout.totalVolume, unit: workout.weightUnit, includeUnit: true)
 
+        let skippedExercises = unlogged.exercises
+        let endedEarly = unlogged.sets > 0
+
         var sentences: [String] = []
-        sentences.append("You finished \(workingSets.count) working sets across \(completedExercises.count) exercises for \(volume) total volume.")
+        sentences.append("You finished \(plural(workingSets.count, "working set")) across \(plural(completedExercises.count, "exercise")) for \(volume) total volume.")
+        if skippedExercises > 0 {
+            let verb = skippedExercises == 1 ? "wasn't logged and keeps its" : "weren't logged and keep their"
+            sentences.append("\(plural(skippedExercises, "exercise")) \(verb) current targets.")
+        }
 
         if workout.isDeload {
             sentences.append("Deload sessions are meant to feel easy. Recovery now sets up the next block.")
@@ -48,7 +56,7 @@ enum WorkoutInsights {
             sentences.append("New personal records on \(list).")
         }
 
-        if let previous, previous.totalVolume > 0, !workout.isDeload {
+        if let previous, previous.totalVolume > 0, !workout.isDeload, !endedEarly {
             let current = workout.totalVolume
             let prior = WeightUnit.convert(previous.totalVolume, from: previous.weightUnit, to: workout.weightUnit)
             let change = (current - prior) / prior
@@ -66,10 +74,59 @@ enum WorkoutInsights {
         }
         if let first = missed.first {
             sentences.append("\(first.exercise.name) fell below its rep range; next time the load will drop slightly so you stay in range.")
-        } else if workout.exercises.contains(where: { $0.prescription != nil }) && !workout.isDeload {
-            sentences.append("Every exercise stayed in its rep range. Loads and reps will move up next session where you earned it.")
+        } else if completedExercises.contains(where: { $0.prescription != nil }) && !workout.isDeload {
+            let subject = endedEarly ? "Everything you logged" : "Every exercise"
+            sentences.append("\(subject) stayed in its rep range. Loads and reps will move up next session where you earned it.")
         }
 
         return sentences.joined(separator: " ")
+    }
+
+    private static func plural(_ count: Int, _ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    }
+}
+
+extension WorkoutExercise {
+    var hasCompletedWorkingSet: Bool {
+        sets.contains { $0.isCompleted && $0.setType != .warmup }
+    }
+}
+
+/// Planned work left undone when a session is finished early.
+struct UnloggedWork: Equatable {
+    var exercises = 0
+    var sets = 0
+
+    static let none = UnloggedWork()
+}
+
+extension Workout {
+    var unloggedWork: UnloggedWork {
+        UnloggedWork(
+            exercises: exercises.filter { !$0.hasCompletedWorkingSet }.count,
+            sets: exercises.flatMap(\.sets).filter { $0.setType != .warmup && !$0.isCompleted }.count
+        )
+    }
+
+    /// Only what was actually done: exercises with a logged working set, and their completed sets.
+    func trimmedToLoggedWork() -> Workout {
+        var trimmed = self
+        trimmed.exercises = exercises
+            .filter(\.hasCompletedWorkingSet)
+            .map { exercise in
+                var exercise = exercise
+                exercise.sets = exercise.sets.filter(\.isCompleted)
+                return exercise
+            }
+        let keptIds = Set(trimmed.exercises.map(\.id))
+        trimmed.exerciseGroups = exerciseGroups?
+            .map { group in
+                var group = group
+                group.exerciseIds = group.exerciseIds.filter(keptIds.contains)
+                return group
+            }
+            .filter { $0.exerciseIds.count >= 2 }
+        return trimmed
     }
 }

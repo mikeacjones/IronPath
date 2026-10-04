@@ -14,6 +14,19 @@ struct ActiveWorkoutView: View {
     // Add exercise state (UI-only, stays in View)
     @State private var showAddExerciseSheet = false
     @State private var showCreateGroupSheet = false
+    @State private var showFinishEarlyConfirmation = false
+
+    private var hasLoggedWork: Bool {
+        viewModel.workout.exercises.contains(where: \.hasCompletedWorkingSet)
+    }
+
+    private var finishEarlyTitle: String {
+        let remaining = viewModel.workout.exercises
+            .flatMap(\.sets)
+            .filter { $0.setType != .warmup && !$0.isCompleted }
+            .count
+        return "Finish with \(remaining) set\(remaining == 1 ? "" : "s") left?"
+    }
 
     /// Convenience accessor for the current workout state
     private var currentWorkout: Workout {
@@ -127,7 +140,11 @@ struct ActiveWorkoutView: View {
                 // Finish button
                 VStack {
                     Button {
-                        viewModel.finishWorkout()
+                        if viewModel.allExercisesCompleted {
+                            viewModel.finishWorkout()
+                        } else {
+                            showFinishEarlyConfirmation = true
+                        }
                     } label: {
                         HStack {
                             Image(systemName: viewModel.allExercisesCompleted ? "checkmark.circle.fill" : "flag.checkered")
@@ -140,6 +157,18 @@ struct ActiveWorkoutView: View {
                     .tint(viewModel.allExercisesCompleted ? .green : .blue)
                     .disabled(viewModel.isFinishing)
                     .accessibilityIdentifier("finish_workout_button")
+                    .confirmationDialog(finishEarlyTitle, isPresented: $showFinishEarlyConfirmation, titleVisibility: .visible) {
+                        if hasLoggedWork {
+                            Button("Finish Workout") { viewModel.finishWorkout() }
+                        } else {
+                            Button("Discard Workout", role: .destructive) { viewModel.cancelWorkout() }
+                        }
+                        Button("Keep Going", role: .cancel) { }
+                    } message: {
+                        Text(hasLoggedWork
+                             ? "Logged sets will be saved. Exercises you didn't log keep their current targets."
+                             : "No working sets are logged yet, so there's nothing to save.")
+                    }
                 }
                 .padding()
                 .background(Color(.systemBackground))
@@ -243,6 +272,7 @@ struct ActiveWorkoutView: View {
             if let completedWorkout = viewModel.completedWorkoutForSummary {
                 WorkoutCompletionSummaryView(
                     workout: completedWorkout,
+                    unlogged: viewModel.unloggedWorkForSummary,
                     userProfile: userProfile,
                     onDismiss: {
                         viewModel.dismissCompletionSummary()

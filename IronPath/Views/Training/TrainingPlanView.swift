@@ -71,6 +71,10 @@ struct TrainingPlanView: View {
             }
         } header: {
             Text("Schedule")
+        } footer: {
+            if let note = SplitTemplates.adjustmentNote(for: plan.configuration.split, daysPerWeek: plan.configuration.daysPerWeek) {
+                Text(note)
+            }
         }
     }
 

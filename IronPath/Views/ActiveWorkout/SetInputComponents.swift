@@ -155,6 +155,7 @@ struct CompleteButton: View {
                 .font(.title2)
                 .foregroundStyle(isCompleted ? .green : .gray)
         }
+        .accessibilityLabel(isCompleted ? "Mark set incomplete" : "Complete set")
         .accessibilityIdentifier(accessibilityId)
     }
 }

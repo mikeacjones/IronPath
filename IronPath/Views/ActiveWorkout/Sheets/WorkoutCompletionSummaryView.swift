@@ -6,6 +6,7 @@ import OSLog
 /// Displays a summary of the completed workout with stats, PRs, and Apple Health export
 struct WorkoutCompletionSummaryView: View {
     let workout: Workout
+    var unlogged: UnloggedWork = .none
     let userProfile: UserProfile?
     let onDismiss: () -> Void
 
@@ -103,7 +104,7 @@ struct WorkoutCompletionSummaryView: View {
                 && candidate.historyDate < workout.historyDate
                 && Self.baseName(candidate.name) == Self.baseName(workout.name)
         }
-        summary = WorkoutInsights.summary(for: workout, prs: workoutPRs, previous: previous)
+        summary = WorkoutInsights.summary(for: workout, prs: workoutPRs, previous: previous, unlogged: unlogged)
     }
 
     /// Plan sessions are named "Upper A · Week 2"; compare on the session part only.

@@ -75,6 +75,16 @@ final class WorkoutDataManagerTests: XCTestCase {
         XCTAssertTrue(sut.detectWorkoutPRs(in: current).isEmpty)
     }
 
+    func testMoreRepsAtTopWeightIsARepPR() {
+        sut.saveWorkout(TestData.loggedWorkout(exercise: TestData.benchPress, reps: [10, 10], weight: 135, daysAgo: 7))
+        let current = TestData.loggedWorkout(exercise: TestData.benchPress, reps: [11], weight: 135, daysAgo: 0)
+        sut.saveWorkout(current)
+
+        let prs = sut.detectWorkoutPRs(in: current)
+        XCTAssertEqual(prs.map(\.type), [.reps])
+        XCTAssertEqual(prs.first?.newValue, 11)
+    }
+
     // MARK: - CSV
 
     func testCSVPreservesWorkoutWeightUnitFormatting() {

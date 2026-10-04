@@ -81,6 +81,25 @@ enum SplitTemplates {
         }
     }
 
+    /// Explains when the layout differs from the chosen split, or nil when it matches.
+    static func adjustmentNote(for split: WorkoutSplit, daysPerWeek: Int) -> String? {
+        let days = min(max(daysPerWeek, 2), 6)
+        switch (split, days) {
+        case (.pushPullLegs, 2), (.bro, 2):
+            return "At 2 days a week, \(split.rawValue) would train each muscle only once, so the plan uses two full-body sessions."
+        case (.pushPullLegs, 4):
+            return "At 4 days a week, Push/Pull/Legs would train legs only once, so the plan uses Upper/Lower to train every muscle twice."
+        case (.pushPullLegs, 5):
+            return "At 5 days a week, the plan runs Push, Pull, Legs, then Upper and Lower so every muscle is trained twice."
+        case (.bro, 3):
+            return "At 3 days a week, a body-part split would train each muscle only once, so the plan uses Push/Pull/Legs."
+        case (.fullBody, 5), (.fullBody, 6):
+            return "Five or more full-body sessions a week is hard to recover from, so the plan uses Upper/Lower."
+        default:
+            return nil
+        }
+    }
+
     private static func numbered(_ first: SessionFocus, _ second: SessionFocus, count: Int) -> [SessionFocus] {
         (0..<count).map { index in
             let base = index.isMultiple(of: 2) ? first : second

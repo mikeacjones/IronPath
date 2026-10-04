@@ -116,6 +116,19 @@ struct ExercisePrescription: Codable, Hashable {
     }
 }
 
+extension WorkoutExercise {
+    /// One-line target, e.g. "3 sets × 8–12 reps + 2 warm-up · 2 RIR".
+    var targetSummary: String {
+        let working = sets.filter { $0.setType != .warmup }
+        let warmups = sets.count - working.count
+        let reps = prescription.map(\.repRangeText) ?? "\(working.first?.targetReps ?? sets.first?.targetReps ?? 0)"
+        var text = "\(working.count) \(working.count == 1 ? "set" : "sets") × \(reps) reps"
+        if warmups > 0 { text += " + \(warmups) warm-up" }
+        if let rir = prescription?.targetRIR { text += " · \(rir) RIR" }
+        return text
+    }
+}
+
 /// An exercise within a workout with its sets
 struct WorkoutExercise: Codable, Identifiable, Hashable {
     let id: UUID
@@ -220,10 +233,13 @@ struct ExerciseSet: Codable, Identifiable, Hashable {
         }
     }
 
-    /// Total volume (weight × reps) for this set
+    /// Total volume (weight × reps) for this set. Warm-ups and unfinished sets don't count.
     var totalVolume: Double {
         switch setType {
-        case .standard, .warmup:
+        case .warmup:
+            return 0
+        case .standard:
+            guard isCompleted else { return 0 }
             return (weight ?? 0) * Double(actualReps ?? 0)
         case .dropSet:
             guard let config = dropSetConfig else { return (weight ?? 0) * Double(actualReps ?? 0) }
