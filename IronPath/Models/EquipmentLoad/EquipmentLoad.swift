@@ -202,10 +202,15 @@ struct EquipmentLoad: Sendable {
             }
 
         case .kettlebells:
-            // Built-in standard sets in each unit, used as they are rather than converted,
-            // until the Gym Profile can store kettlebells.
-            nativeUnit = unit
-            rule = FixedSetRule(weights: unit == .kilograms ? Self.standardKettlebellsKg : Self.standardKettlebellsLbs)
+            if let configured = profile.availableKettlebells, !configured.isEmpty {
+                // The profile's own list, in the profile's unit like dumbbells.
+                rule = FixedSetRule(weights: configured)
+            } else {
+                // Nothing configured (nil or empty): the built-in standard set in the unit
+                // in effect, used as it is rather than converted.
+                nativeUnit = unit
+                rule = FixedSetRule(weights: GymProfile.standardKettlebells(for: unit))
+            }
 
         default:
             rule = nil
@@ -262,6 +267,15 @@ struct EquipmentLoad: Sendable {
             return Set(weights.map { convertWeight($0) })
         }
 
+        func convertKettlebells(_ weights: [Double]) -> [Double] {
+            // Same rule as dumbbells: a list still equal to the source unit's standard set
+            // becomes the target unit's standard set, since 8 kg does not convert to 17.5 lbs.
+            if Set(weights) == Set(GymProfile.standardKettlebells(for: source)) {
+                return GymProfile.standardKettlebells(for: unit)
+            }
+            return Array(Set(weights.map { convertWeight($0) })).sorted()
+        }
+
         profile.defaultCableConfig = convertConfig(profile.defaultCableConfig)
         profile.cableMachineConfigs = profile.cableMachineConfigs.mapValues(convertConfig)
 
@@ -269,6 +283,8 @@ struct EquipmentLoad: Sendable {
         profile.dumbbellMinWeight = convertWeight(profile.dumbbellMinWeight)
         profile.dumbbellMaxWeight = convertWeight(profile.dumbbellMaxWeight)
         profile.availableDumbbells = profile.availableDumbbells.map(convertDumbbells)
+
+        profile.availableKettlebells = profile.availableKettlebells.map(convertKettlebells)
 
         profile.defaultAvailablePlates = convertPlates(profile.defaultAvailablePlates)
         profile.exercisePlateConfigs = profile.exercisePlateConfigs.mapValues(convertPlates)
@@ -451,9 +467,6 @@ struct EquipmentLoad: Sendable {
     }
 
     // MARK: - Private helpers
-
-    private static let standardKettlebellsLbs: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
-    private static let standardKettlebellsKg: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
 
     /// The empty bar, sled or carriage weight in the profile's unit.
     private static func baseWeight(of profile: GymProfile, for equipment: Equipment, exercise: String?) -> Double {

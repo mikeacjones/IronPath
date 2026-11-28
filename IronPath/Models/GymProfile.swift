@@ -46,6 +46,9 @@ private let kStandardKgDumbbells: [Double] = [
         52, 54, 56, 58, 60, 65, 70
     ]
 
+private let kStandardKettlebells: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
+private let kStandardKgKettlebells: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
+
 // MARK: - Exercise Equipment
 
 /// One exercise's overrides of a Gym Profile's equipment. nil / false means "use the gym default".
@@ -83,6 +86,10 @@ struct GymProfile: Codable, Identifiable, Equatable {
     var dumbbellMaxWeight: Double = 120.0
     var availableDumbbells: Set<Double>? = nil  // nil = use range mode, Set = use specific dumbbells
 
+    /// The kettlebell weights the gym has, in `preferredWeightUnit`. Nil or empty means none
+    /// are configured, and Equipment Load uses `standardKettlebells(for:)` instead.
+    var availableKettlebells: [Double]? = nil
+
     // Plate settings
     var defaultAvailablePlates: [AvailablePlate] = kStandardAvailablePlates
     var exercisePlateConfigs: [String: [AvailablePlate]] = [:]
@@ -108,6 +115,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         dumbbellMinWeight: Double = 5.0,
         dumbbellMaxWeight: Double = 120.0,
         availableDumbbells: Set<Double>? = nil,
+        availableKettlebells: [Double]? = nil,
         defaultAvailablePlates: [AvailablePlate] = kStandardAvailablePlates,
         exercisePlateConfigs: [String: [AvailablePlate]] = [:],
         selectedBarWeight: Double = 45.0,
@@ -127,6 +135,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         self.dumbbellMinWeight = dumbbellMinWeight
         self.dumbbellMaxWeight = dumbbellMaxWeight
         self.availableDumbbells = availableDumbbells
+        self.availableKettlebells = availableKettlebells
         self.defaultAvailablePlates = defaultAvailablePlates
         self.exercisePlateConfigs = exercisePlateConfigs
         self.selectedBarWeight = selectedBarWeight
@@ -167,6 +176,16 @@ struct GymProfile: Codable, Identifiable, Equatable {
             return unit == .kilograms ? kLimitedKgDumbbells : kLimitedDumbbells
         }
         return unit == .kilograms ? kStandardKgDumbbells : kStandardDumbbells
+    }
+
+    /// The standard kettlebell set for a unit, used when a profile has none configured.
+    static func standardKettlebells(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? kStandardKgKettlebells : kStandardKettlebells
+    }
+
+    /// The heaviest kettlebell a profile can be given.
+    static func kettlebellMaxWeight(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 200 : 440
     }
 
     /// Stored in `selectedBarWeight` when the bar weight is `customBarWeight`.
@@ -276,6 +295,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         dumbbellMinWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMinWeight) ?? 5.0
         dumbbellMaxWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMaxWeight) ?? 120.0
         availableDumbbells = try container.decodeIfPresent(Set<Double>.self, forKey: .availableDumbbells)
+        availableKettlebells = try container.decodeIfPresent([Double].self, forKey: .availableKettlebells)
 
         // Migration: Try new format first, fall back to old format [Double]
         do {

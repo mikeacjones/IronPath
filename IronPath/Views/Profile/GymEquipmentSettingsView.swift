@@ -8,6 +8,7 @@ struct GymEquipmentSettingsView: View {
     @Environment(GymProfiles.self) private var gymProfiles
     @State private var showingDefaultCableEditor = false
     @State private var showingDumbbellConfig = false
+    @State private var showingKettlebellConfig = false
 
     var body: some View {
         NavigationStack {
@@ -85,6 +86,32 @@ struct GymEquipmentSettingsView: View {
                     Text("Configure the dumbbell weights available at your gym. You can select specific weights or use a range.")
                 }
 
+                if gymProfiles.active.availableEquipment.contains(.kettlebells) {
+                    Section {
+                        Button {
+                            showingKettlebellConfig = true
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("Configure Kettlebells")
+                                        .foregroundStyle(.primary)
+                                    Text(kettlebellSummary)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("kettlebell_settings_link")
+                    } header: {
+                        Label("Kettlebells", systemImage: "figure.strengthtraining.functional")
+                    } footer: {
+                        Text("Configure the kettlebell weights available at your gym. Without a list, a standard set is used.")
+                    }
+                }
+
                 Section {
                     Text("These settings are sent to your AI when generating workouts to ensure only achievable weights are suggested.")
                         .font(.caption)
@@ -112,7 +139,18 @@ struct GymEquipmentSettingsView: View {
             .sheet(isPresented: $showingDumbbellConfig) {
                 DumbbellConfigurationView(profile: gymProfiles.active)
             }
+            .sheet(isPresented: $showingKettlebellConfig) {
+                KettlebellConfigurationView(profile: gymProfiles.active)
+            }
         }
+    }
+
+    private var kettlebellSummary: String {
+        let profile = gymProfiles.active
+        let weights = KettlebellListEditor(configured: profile.availableKettlebells, unit: profile.preferredWeightUnit).weights
+        let text = weights.map { load.text($0, showingUnit: false) }.joined(separator: ", ")
+        let prefix = profile.availableKettlebells?.isEmpty == false ? "" : "Standard: "
+        return "\(prefix)\(text) \(load.unit.abbreviation)"
     }
 
     private var dumbbellSummary: String {

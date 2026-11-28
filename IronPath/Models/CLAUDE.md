@@ -16,6 +16,7 @@
 | `SetLogging.swift` | Set Logging: `log` (pure: set completion, un-completion, rest and superset follow-ups) and `carryOut` (timers); per-set-type rules | Completing or un-completing a set, rest timer starts, superset moves, historical entry completion |
 | `AdvancedSetTypes.swift` | Drop sets, rest-pause, warmup set configs | Adding advanced set features |
 | `EquipmentLoad/` | Equipment Load: loadable weights, plate breakdowns, weight show/read (`EquipmentLoad.swift`, loading rules in `LoadingRules.swift`, text-field edit rules in `WeightFieldModel.swift`) | Rounding to loadable weights, plate math, unit in effect, Gym Profile unit change |
+| `EquipmentLoad/KettlebellListEditor.swift` | Validation for editing a profile's kettlebell list | Kettlebell editor rules |
 | `CableMachineConfig.swift` | Cable machine weight stack settings | Cable calculator, equipment config |
 | `CustomEquipment.swift` | User-defined equipment types | Custom equipment feature |
 | `ExercisePreference.swift` | Per-exercise user preferences | Exercise customization |
