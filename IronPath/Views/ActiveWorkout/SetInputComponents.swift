@@ -27,15 +27,17 @@ struct WeightInputView: View {
         self.weightUnitOverride = weightUnitOverride
     }
 
-    private var weightUnit: WeightUnit {
+    private var equipmentLoad: EquipmentLoad {
+        let profile = dependencies.gymProfileManager.activeProfile ?? .defaultProfile
         if let weightUnitOverride {
-            return weightUnitOverride
+            return EquipmentLoad(profile: profile, unit: weightUnitOverride)
         }
         // Use active workout unit if available, otherwise use gym profile unit
-        if let activeWorkout = dependencies.activeWorkoutManager.activeWorkout {
-            return activeWorkout.weightUnit
-        }
-        return dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+        return EquipmentLoad(profile: profile, workout: dependencies.activeWorkoutManager.activeWorkout)
+    }
+
+    private var weightUnit: WeightUnit {
+        equipmentLoad.unit
     }
 
     private var showCalcButton: Bool {
@@ -55,17 +57,15 @@ struct WeightInputView: View {
         guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
             return false
         }
-        let config = GymSettings.shared.cableConfig(for: exerciseName)
-        return !config.isValidWeight(weightValue)
+        return !equipmentLoad.on(.cables, exercise: exerciseName).isLoadable(weightValue)
     }
 
     private var currentWeightBreakdown: (pin: Int, freeWeight: Double)? {
         guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
             return nil
         }
-        let config = GymSettings.shared.cableConfig(for: exerciseName)
-        if let breakdown = config.weightBreakdown(for: weightValue) {
-            return (breakdown.pin, breakdown.freeWeight)
+        if case let .stack(pin, _, freeWeight)? = equipmentLoad.on(.cables, exercise: exerciseName).breakdown(of: weightValue) {
+            return (pin, freeWeight)
         }
         return nil
     }

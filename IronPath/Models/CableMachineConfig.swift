@@ -88,25 +88,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return Array(allWeights).sorted()
     }
 
-    /// Find the nearest available weight
-    func nearestWeight(to target: Double) -> Double {
-        let weights = availableWeights
-        guard !weights.isEmpty else { return target }
-        return weights.min(by: { abs($0 - target) < abs($1 - target) }) ?? target
-    }
-
-    /// Get weights near target for selection UI
-    func weightsNear(_ target: Double, count: Int = 5) -> [Double] {
-        let weights = availableWeights
-        guard let nearestIndex = weights.firstIndex(where: { $0 >= target }) else {
-            return Array(weights.suffix(count))
-        }
-
-        let startIndex = max(0, nearestIndex - count/2)
-        let endIndex = min(weights.count, startIndex + count)
-        return Array(weights[startIndex..<endIndex])
-    }
-
     /// Default cable machine config (simple 5lb increments)
     static var defaultConfig: CableMachineConfig {
         CableMachineConfig(
@@ -128,35 +109,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return unit == .kilograms ? defaultConfigKg : defaultConfig
     }
 
-    /// Return a copy with all stored weight values converted to another unit.
-    func converted(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> CableMachineConfig {
-        guard sourceUnit != targetUnit else { return self }
-
-        var converted = self
-        converted.plateTiers = plateTiers.map { tier in
-            var convertedTier = tier
-            convertedTier.plateWeight = Self.roundEquipmentWeight(
-                WeightUnit.convert(tier.plateWeight, from: sourceUnit, to: targetUnit),
-                unit: targetUnit
-            )
-            return convertedTier
-        }
-        converted.freeWeights = freeWeights.map { freeWeight in
-            var convertedFreeWeight = freeWeight
-            convertedFreeWeight.weight = Self.roundEquipmentWeight(
-                WeightUnit.convert(freeWeight.weight, from: sourceUnit, to: targetUnit),
-                unit: targetUnit
-            )
-            return convertedFreeWeight
-        }
-        return converted
-    }
-
-    private static func roundEquipmentWeight(_ weight: Double, unit: WeightUnit) -> Double {
-        let increment = unit == .kilograms ? 1.25 : 2.5
-        return (weight / increment).rounded() * increment
-    }
-
     /// Example: Lat pulldown with 6x9lb then 12.5lb plates
     static var latPulldownExample: CableMachineConfig {
         CableMachineConfig(
@@ -176,11 +128,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
             desc += " + free: \(freeWeightStr)"
         }
         return desc
-    }
-
-    /// Check if a specific weight is achievable with this configuration
-    func isValidWeight(_ weight: Double) -> Bool {
-        availableWeights.contains { abs($0 - weight) < 0.01 }
     }
 
     /// Get the breakdown of a weight into pin position and free weight total
@@ -214,22 +161,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
                     return plateNumber
                 }
             }
-        }
-
-        return nil
-    }
-
-    /// Get the pin location (plate number) for a given weight
-    /// Returns nil if the weight is not achievable
-    func pinLocation(for weight: Double) -> Int? {
-        // First check if it's an exact stack weight
-        if let pin = pinLocationForStackWeight(weight) {
-            return pin
-        }
-
-        // Check if it's achievable with free weights
-        if let breakdown = weightBreakdown(for: weight) {
-            return breakdown.pin
         }
 
         return nil

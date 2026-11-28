@@ -300,7 +300,11 @@ struct WorkoutDetailView: View {
             } else if let currentWeight = updatedWorkout.exercises[i].sets.first?.weight {
                 // No history, estimate normal weight as ~1.5x the deload weight
                 let estimatedNormalWeight = currentWeight * 1.5
-                let roundedWeight = dependencies.gymSettings.roundToValidWeight(estimatedNormalWeight, for: equipment, exerciseName: exerciseName)
+                let load = EquipmentLoad(
+                    profile: dependencies.gymProfileManager.activeProfile ?? .defaultProfile,
+                    workout: updatedWorkout
+                )
+                let roundedWeight = load.on(equipment, exercise: exerciseName).nearest(to: estimatedNormalWeight)
                 for j in 0..<updatedWorkout.exercises[i].sets.count {
                     updatedWorkout.exercises[i].sets[j].weight = roundedWeight
                 }

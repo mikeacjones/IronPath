@@ -190,7 +190,11 @@ struct GymProfileEditorView: View {
                 }
             }
             .onChange(of: preferredWeightUnit) { oldUnit, newUnit in
-                dumbbellMaxWeight = GymProfile.convertEquipmentWeight(dumbbellMaxWeight, from: oldUnit, to: newUnit)
+                var scratch = GymProfile.defaultProfile
+                scratch.preferredWeightUnit = oldUnit
+                scratch.dumbbellMaxWeight = dumbbellMaxWeight
+                EquipmentLoad.convertEquipment(in: &scratch, to: newUnit)
+                dumbbellMaxWeight = scratch.dumbbellMaxWeight
             }
             .sheet(isPresented: $showingMachineSelection) {
                 // Use reusable machine selection (includes custom machines for gym profiles)
@@ -228,7 +232,7 @@ struct GymProfileEditorView: View {
         )
 
         if originalUnit != preferredWeightUnit {
-            updatedProfile.convertEquipmentWeights(from: originalUnit, to: preferredWeightUnit)
+            EquipmentLoad.convertEquipment(in: &updatedProfile, to: preferredWeightUnit)
         }
 
         updatedProfile.name = name

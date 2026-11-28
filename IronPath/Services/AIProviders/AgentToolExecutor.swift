@@ -145,9 +145,13 @@ class AgentToolExecutor {
             content["availableWeights"] = specificDumbbells.sorted()
             content["mode"] = "specific"
         } else {
-            let weights = stride(from: gymSettings.dumbbellMinWeight,
-                               through: gymSettings.dumbbellMaxWeight,
-                               by: gymSettings.dumbbellIncrement).map { $0 }
+            let load = EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
+            let station = load.on(.dumbbells)
+            // Bounded walk up the loadable dumbbells; a stack this long is not a real rack
+            var weights = [station.nearest(to: 0)]
+            while weights.count < 500, let next = station.next(above: weights[weights.count - 1]) {
+                weights.append(next)
+            }
             content["availableWeights"] = weights
             content["mode"] = "range"
             content["increment"] = gymSettings.dumbbellIncrement

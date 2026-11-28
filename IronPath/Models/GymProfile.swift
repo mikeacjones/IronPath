@@ -27,6 +27,21 @@ private let kStandardAvailablePlates: [AvailablePlate] = kStandardPlates.map { A
 private let kStandardKgPlates: [Double] = [25, 20, 15, 10, 5, 2.5, 1.25]
 private let kStandardKgAvailablePlates: [AvailablePlate] = kStandardKgPlates.map { AvailablePlate(weight: $0, count: 0) }
 
+private let kStandardDumbbells: [Double] = [
+        2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25,
+        27.5, 30, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50,
+        52.5, 55, 57.5, 60, 65, 70, 75, 80, 85, 90,
+        95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
+        145, 150
+    ]
+
+private let kStandardKgDumbbells: [Double] = [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        12, 14, 16, 18, 20, 22, 24, 26, 28, 30,
+        32, 34, 36, 38, 40, 42, 44, 46, 48, 50,
+        52, 54, 56, 58, 60, 65, 70
+    ]
+
 // MARK: - Gym Profile
 
 /// Represents a gym location with specific equipment and settings
@@ -125,6 +140,16 @@ struct GymProfile: Codable, Identifiable, Equatable {
         )
     }
 
+    /// The standard plate set for a unit (unlimited counts).
+    static func standardPlates(for unit: WeightUnit) -> [AvailablePlate] {
+        unit == .kilograms ? kStandardKgAvailablePlates : kStandardAvailablePlates
+    }
+
+    /// The standard fixed dumbbell set for a unit.
+    static func standardDumbbells(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? kStandardKgDumbbells : kStandardDumbbells
+    }
+
     static func defaultBarWeight(for unit: WeightUnit) -> Double {
         unit == .kilograms ? 20.0 : 45.0
     }
@@ -139,56 +164,6 @@ struct GymProfile: Codable, Identifiable, Equatable {
 
     static func defaultDumbbellMaxWeight(for unit: WeightUnit) -> Double {
         unit == .kilograms ? 50.0 : 120.0
-    }
-
-    mutating func convertEquipmentWeights(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) {
-        guard sourceUnit != targetUnit else { return }
-
-        defaultCableConfig = defaultCableConfig.converted(from: sourceUnit, to: targetUnit)
-        cableMachineConfigs = cableMachineConfigs.mapValues {
-            $0.converted(from: sourceUnit, to: targetUnit)
-        }
-
-        dumbbellIncrement = Self.convertEquipmentWeight(dumbbellIncrement, from: sourceUnit, to: targetUnit)
-        dumbbellMinWeight = Self.convertEquipmentWeight(dumbbellMinWeight, from: sourceUnit, to: targetUnit)
-        dumbbellMaxWeight = Self.convertEquipmentWeight(dumbbellMaxWeight, from: sourceUnit, to: targetUnit)
-        availableDumbbells = availableDumbbells.map { dumbbells in
-            Set(dumbbells.map { Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit) })
-        }
-
-        defaultAvailablePlates = defaultAvailablePlates.map { plate in
-            AvailablePlate(
-                weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
-                count: plate.count
-            )
-        }
-        exercisePlateConfigs = exercisePlateConfigs.mapValues { plates in
-            plates.map { plate in
-                AvailablePlate(
-                    weight: Self.convertEquipmentWeight(plate.weight, from: sourceUnit, to: targetUnit),
-                    count: plate.count
-                )
-            }
-        }
-
-        if selectedBarWeight != GymSettings.customBarWeightTag {
-            selectedBarWeight = Self.convertEquipmentWeight(selectedBarWeight, from: sourceUnit, to: targetUnit)
-        }
-        if customBarWeight > 0 {
-            customBarWeight = Self.convertEquipmentWeight(customBarWeight, from: sourceUnit, to: targetUnit)
-        }
-        exerciseMachineWeights = exerciseMachineWeights.mapValues {
-            Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit)
-        }
-
-        preferredWeightUnit = targetUnit
-    }
-
-    static func convertEquipmentWeight(_ weight: Double, from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> Double {
-        guard sourceUnit != targetUnit else { return weight }
-        let converted = WeightUnit.convert(weight, from: sourceUnit, to: targetUnit)
-        let increment = targetUnit == .kilograms ? 1.25 : 2.5
-        return (converted / increment).rounded() * increment
     }
 
     static func == (lhs: GymProfile, rhs: GymProfile) -> Bool {
@@ -476,21 +451,10 @@ final class GymSettings {
     }
 
     /// Standard dumbbell sizes commonly found in gyms (in lbs)
-    static let standardDumbbells: [Double] = [
-        2.5, 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5, 25,
-        27.5, 30, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50,
-        52.5, 55, 57.5, 60, 65, 70, 75, 80, 85, 90,
-        95, 100, 105, 110, 115, 120, 125, 130, 135, 140,
-        145, 150
-    ]
+    static let standardDumbbells: [Double] = kStandardDumbbells
 
     /// Standard dumbbell sizes commonly found in kg gyms
-    static let standardDumbbellsKg: [Double] = [
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-        12, 14, 16, 18, 20, 22, 24, 26, 28, 30,
-        32, 34, 36, 38, 40, 42, 44, 46, 48, 50,
-        52, 54, 56, 58, 60, 65, 70
-    ]
+    static let standardDumbbellsKg: [Double] = kStandardKgDumbbells
 
     /// Common dumbbell sizes for hotel/limited gyms (in lbs)
     static let limitedDumbbells: [Double] = [
@@ -627,43 +591,5 @@ final class GymSettings {
     /// Set cable config for specific exercise
     func setCableConfig(_ config: CableMachineConfig, for exerciseName: String) {
         cableMachineConfigs[exerciseName] = config
-    }
-
-    /// Get valid weights for equipment type
-    func validWeights(for equipment: Equipment, exerciseName: String? = nil) -> [Double] {
-        switch equipment {
-        case .cables:
-            if let name = exerciseName {
-                return cableConfig(for: name).availableWeights
-            }
-            return defaultCableConfig.availableWeights
-        case .dumbbells:
-            // Use specific dumbbells if configured, otherwise use range
-            if let specificDumbbells = availableDumbbells {
-                return specificDumbbells.sorted()
-            }
-            return stride(from: dumbbellMinWeight, through: dumbbellMaxWeight, by: dumbbellIncrement).map { $0 }
-        case .barbell, .squat:
-            if preferredWeightUnit == .kilograms {
-                return stride(from: 20.0, through: 225.0, by: 2.5).map { $0 }
-            } else {
-                return stride(from: 45.0, through: 500.0, by: 5.0).map { $0 }
-            }
-        default:
-            return []
-        }
-    }
-
-    /// Round weight to nearest valid for equipment
-    func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
-        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        guard !validWeights.isEmpty else { return weight }
-        return validWeights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
-    }
-
-    /// Get next weight up from current weight
-    func nextWeightUp(from weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
-        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        return validWeights.first { $0 > weight } ?? weight
     }
 }

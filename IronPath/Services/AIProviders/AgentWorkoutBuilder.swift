@@ -44,6 +44,11 @@ final class AgentWorkoutBuilder {
         GymProfileManager.shared.activeProfile?.preferredWeightUnit ?? .pounds
     }
 
+    /// Loadable weights for the active gym profile in this workout's unit
+    var equipmentLoad: EquipmentLoad {
+        EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
+    }
+
     // MARK: - Conversation State
 
     /// Full conversation history for multi-turn
@@ -301,7 +306,8 @@ final class AgentWorkoutBuilder {
             numberOfDrops: numDrops,
             dropPercentage: dropPercentage,
             equipment: exercise.exercise.equipment,
-            exerciseName: exercise.exercise.name
+            exerciseName: exercise.exercise.name,
+            load: equipmentLoad
         )
 
         exercise.sets[lastIndex] = dropSet
@@ -468,24 +474,27 @@ final class AgentWorkoutBuilder {
         }
 
         // Apply final weight validation
+        let load = equipmentLoad
         var validatedExercises = exercises
         for i in 0..<validatedExercises.count {
-            let equipment = validatedExercises[i].exercise.equipment
-            let exerciseName = validatedExercises[i].exercise.name
+            let station = load.on(
+                validatedExercises[i].exercise.equipment,
+                exercise: validatedExercises[i].exercise.name
+            )
 
             for j in 0..<validatedExercises[i].sets.count {
                 var set = validatedExercises[i].sets[j]
 
                 // Snap weight to valid equipment
                 if let weight = set.weight {
-                    set.weight = snapWeight(weight, for: equipment, exerciseName: exerciseName)
+                    set.weight = station.nearest(to: weight)
                 }
 
                 // Snap drop set weights
                 if var dropConfig = set.dropSetConfig {
                     for k in 0..<dropConfig.drops.count {
                         if let dropWeight = dropConfig.drops[k].targetWeight {
-                            dropConfig.drops[k].targetWeight = snapWeight(dropWeight, for: equipment, exerciseName: exerciseName)
+                            dropConfig.drops[k].targetWeight = station.nearest(to: dropWeight)
                         }
                     }
                     set.dropSetConfig = dropConfig
@@ -509,32 +518,5 @@ final class AgentWorkoutBuilder {
 
     private func formatWeight(_ weight: Double) -> String {
         WeightConverter.format(weight, unit: weightUnit, includeUnit: false)
-    }
-
-    // MARK: - Weight Snapping
-
-    private static let standardKettlebellWeightsLbs: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
-    private static let standardKettlebellWeightsKg: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
-
-    private func snapWeight(_ weight: Double, for equipment: Equipment, exerciseName: String) -> Double {
-        let gymSettings = GymSettings.shared
-
-        switch equipment {
-        case .dumbbells:
-            return gymSettings.roundToValidWeight(weight, for: .dumbbells)
-        case .cables:
-            return gymSettings.roundToValidWeight(weight, for: .cables, exerciseName: exerciseName)
-        case .barbell, .trapBar, .squat, .smithMachine:
-            let increment = weightUnit == .kilograms ? 2.5 : 5.0
-            return (weight / increment).rounded() * increment
-        case .kettlebells:
-            let weights = weightUnit == .kilograms ? Self.standardKettlebellWeightsKg : Self.standardKettlebellWeightsLbs
-            return weights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
-        case .legPress:
-            let increment = weightUnit == .kilograms ? 5.0 : 10.0
-            return (weight / increment).rounded() * increment
-        default:
-            return weight
-        }
     }
 }

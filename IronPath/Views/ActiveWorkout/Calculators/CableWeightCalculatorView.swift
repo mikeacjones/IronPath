@@ -12,6 +12,7 @@ struct CableWeightCalculatorView: View {
     private let gymSettings: GymSettingsProviding
 
     @Environment(\.dismiss) var dismiss
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var showingConfigEditor = false
 
     init(
@@ -32,16 +33,37 @@ struct CableWeightCalculatorView: View {
         gymSettings.cableConfig(for: exerciseName)
     }
 
+    private var station: EquipmentLoad.Station {
+        EquipmentLoad(
+            profile: dependencies.gymProfileManager.activeProfile ?? .defaultProfile,
+            unit: weightUnit
+        ).on(.cables, exercise: exerciseName)
+    }
+
+    /// Every loadable weight, ascending
     private var availableWeights: [Double] {
-        config.availableWeights
+        let station = station
+        var weights = [station.nearest(to: 0)]
+        // Bounded walk up the stack; no real cable stack has this many positions
+        while weights.count < 1000, let next = station.next(above: weights[weights.count - 1]) {
+            weights.append(next)
+        }
+        return weights
     }
 
     private var nearestWeight: Double {
-        config.nearestWeight(to: targetWeight)
+        station.nearest(to: targetWeight)
     }
 
     private var weightsNearTarget: [Double] {
-        config.weightsNear(targetWeight, count: 7)
+        station.nearby(targetWeight, count: 7)
+    }
+
+    private func stackBreakdown(for weight: Double) -> (pin: Int, freeWeight: Double)? {
+        if case let .stack(pin, _, freeWeight)? = station.breakdown(of: weight) {
+            return (pin, freeWeight)
+        }
+        return nil
     }
 
     private var hasCustomConfig: Bool {
@@ -122,7 +144,7 @@ struct CableWeightCalculatorView: View {
                             GridItem(.flexible())
                         ], spacing: 10) {
                             ForEach(weightsNearTarget, id: \.self) { weight in
-                                let breakdown = config.weightBreakdown(for: weight)
+                                let breakdown = stackBreakdown(for: weight)
                                 Button {
                                     onSelectWeight(weight)
                                 } label: {
@@ -149,7 +171,7 @@ struct CableWeightCalculatorView: View {
                                     GridItem(.flexible())
                                 ], spacing: 8) {
                                     ForEach(availableWeights, id: \.self) { weight in
-                                        let breakdown = config.weightBreakdown(for: weight)
+                                        let breakdown = stackBreakdown(for: weight)
                                         Button {
                                             onSelectWeight(weight)
                                         } label: {

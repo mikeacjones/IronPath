@@ -346,12 +346,6 @@ protocol GymSettingsProviding: AnyObject, Sendable {
     /// Reset plate config for exercise
     func resetPlateConfig(for exerciseName: String)
 
-    /// Round weight to nearest valid for equipment
-    func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String?) -> Double
-
-    /// Get valid weights for equipment type
-    func validWeights(for equipment: Equipment, exerciseName: String?) -> [Double]
-
     /// Get machine weight for exercise
     func machineWeight(for exerciseName: String, equipment: Equipment) -> Double
 

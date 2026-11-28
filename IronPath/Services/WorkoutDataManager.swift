@@ -76,7 +76,11 @@ class WorkoutDataManager {
 
     /// Get suggested weight for progressive overload
     func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double? {
-        let targetUnit = ActiveWorkoutManager.shared.activeWorkout?.weightUnit ?? GymSettings.shared.preferredWeightUnit
+        let load = EquipmentLoad(
+            profile: GymProfileManager.shared.activeProfile ?? .defaultProfile,
+            workout: ActiveWorkoutManager.shared.activeWorkout
+        )
+        let targetUnit = load.unit
         guard let lastEntry = getLastWorkoutEntryWith(exerciseName: exerciseName) else {
             return nil
         }
@@ -97,12 +101,16 @@ class WorkoutDataManager {
 
         // Round to valid weight for the equipment type
         let equipment = lastEntry.exercise.exercise.equipment
-        return GymSettings.shared.roundToValidWeight(suggestedWeight, for: equipment)
+        return load.on(equipment, exercise: exerciseName).nearest(to: suggestedWeight)
     }
 
     /// Get suggested weight with equipment type specified (for when we know the equipment)
     func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double? {
-        let targetUnit = ActiveWorkoutManager.shared.activeWorkout?.weightUnit ?? GymSettings.shared.preferredWeightUnit
+        let load = EquipmentLoad(
+            profile: GymProfileManager.shared.activeProfile ?? .defaultProfile,
+            workout: ActiveWorkoutManager.shared.activeWorkout
+        )
+        let targetUnit = load.unit
         guard let lastEntry = getLastWorkoutEntryWith(exerciseName: exerciseName) else {
             return nil
         }
@@ -122,7 +130,7 @@ class WorkoutDataManager {
         let suggestedWeight = avgWeight + increase
 
         // Round to valid weight for the equipment type
-        return GymSettings.shared.roundToValidWeight(suggestedWeight, for: equipment)
+        return load.on(equipment, exercise: exerciseName).nearest(to: suggestedWeight)
     }
 
     /// Get workout statistics

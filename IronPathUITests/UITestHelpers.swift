@@ -64,6 +64,17 @@ extension XCUIApplication {
         XCTAssertTrue(buttons["finish_workout_button"].waitForExistence(timeout: 5), file: file, line: line)
     }
 
+    /// Profile tab → edit active gym → Kilograms → Save.
+    func setGymUnitToKilograms(file: StaticString = #filePath, line: UInt = #line) {
+        tab("Profile")
+        buttons["Edit"].firstMatch.tap()
+        let kg = buttons["Kilograms (kg)"]
+        XCTAssertTrue(kg.waitForExistence(timeout: 5), file: file, line: line)
+        kg.tap()
+        buttons["Save"].tap()
+        XCTAssertTrue(buttons["Edit"].firstMatch.waitForExistence(timeout: 5), file: file, line: line)
+    }
+
     /// Opens the Log Sets sheet for an exercise card in the active workout.
     func openExercise(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let card = buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'sets'", name)).firstMatch
@@ -86,7 +97,11 @@ extension XCUIElement {
     func clearAndType(_ text: String) {
         tap()
         if let current = value as? String, !current.isEmpty {
-            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+            // Select everything, then type over it.
+            doubleTap()
+            let selectAll = XCUIApplication().menuItems["Select All"]
+            if selectAll.waitForExistence(timeout: 1) { selectAll.tap() }
+            typeText(XCUIKeyboardKey.delete.rawValue)
         }
         typeText(text)
     }

@@ -82,3 +82,65 @@ final class IronPathUITests: XCTestCase {
         attachHierarchy(app, "history-tree")
     }
 }
+
+final class EquipmentLoadUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    /// lbs gym: an unloadable target (101) and a decimal (102.5).
+    func testPlateCalculatorUnloadableTargetLbs() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.completeOnboardingIfNeeded()
+        app.startCustomWorkout(with: "Barbell Bench Press, Barbell • Chest")
+        app.openExercise("Barbell Bench Press")
+        for (i, typed) in ["101", "102.5", "47"].enumerated() {
+            let weight = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: i)
+            weight.clearAndType(typed)
+            app.buttons.matching(identifier: "circle.grid.2x2").element(boundBy: i).tap()
+            sleep(1)
+            attachScreenshot(app, "plate-calc-lbs-\(typed)")
+            app.buttons["Done"].firstMatch.tap()
+            sleep(1)
+        }
+    }
+
+    /// Edit the propagated weight in set 2, with and without visiting the calculator.
+    func testEditPropagatedWeightKeepsFocus() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.completeOnboardingIfNeeded()
+        app.startCustomWorkout(with: "Barbell Bench Press, Barbell • Chest")
+        app.openExercise("Barbell Bench Press")
+        let fields = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'"))
+        fields.element(boundBy: 0).tap()
+        fields.element(boundBy: 0).typeText("100")
+        attachHierarchy(app, "after-set1")
+        let set2 = fields.element(boundBy: 1)
+        set2.tap()
+        sleep(1)
+        attachHierarchy(app, "after-tap-set2")
+        set2.typeText("5")
+        attachHierarchy(app, "after-type-set2")
+        attachScreenshot(app, "after-type-set2")
+    }
+
+    /// Switch the gym to kg, then use the plate calculator in a kg workout.
+    func testPlateCalculatorAfterSwitchingGymToKg() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.completeOnboardingIfNeeded()
+        app.setGymUnitToKilograms()
+        app.startCustomWorkout(with: "Barbell Bench Press, Barbell • Chest")
+        app.openExercise("Barbell Bench Press")
+        attachScreenshot(app, "kg-exercise")
+        for (i, typed) in ["60", "61", "62.5"].enumerated() {
+            let weight = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: i)
+            weight.clearAndType(typed)
+            app.buttons.matching(identifier: "circle.grid.2x2").element(boundBy: i).tap()
+            sleep(1)
+            attachScreenshot(app, "plate-calc-kg-\(typed)")
+            app.buttons["Done"].firstMatch.tap()
+            sleep(1)
+        }
+    }
+}
