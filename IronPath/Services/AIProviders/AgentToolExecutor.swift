@@ -8,27 +8,33 @@ class AgentToolExecutor {
 
     private weak var builder: AgentWorkoutBuilder?
     private let weightUnit: WeightUnit
+    private let history: WorkoutHistory
 
     // MARK: - Initialization
 
-    init(builder: AgentWorkoutBuilder, weightUnit: WeightUnit) {
+    init(builder: AgentWorkoutBuilder, weightUnit: WeightUnit, history: WorkoutHistory) {
         self.builder = builder
         self.weightUnit = weightUnit
+        self.history = history
     }
 
     // MARK: - Helpers
-
-    private func workoutsMostRecentFirst(_ workouts: [Workout]) -> [Workout] {
-        workouts.sorted {
-            ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt)
-        }
-    }
 
     private var knownExercises: [Exercise] {
         ExerciseDatabase.shared.exercises + CustomExerciseStore.shared.exercises
     }
 
     private func resolveExercise(named name: String) -> Exercise {
+        Self.resolveExercise(named: name)
+    }
+
+    /// The database or custom exercise the model meant by `name`, or a new exercise with that name.
+    static func resolveExercise(
+        named name: String,
+        primaryMuscleGroups: Set<MuscleGroup> = [],
+        equipment: Equipment = .bodyweightOnly
+    ) -> Exercise {
+        let knownExercises = ExerciseDatabase.shared.exercises + CustomExerciseStore.shared.exercises
         let normalizedName = name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let exactMatch = knownExercises.first(where: {
@@ -45,10 +51,10 @@ class AgentToolExecutor {
             return fuzzyMatch
         }
 
-        return AIProviderHelpers.findOrCreateExercise(
+        return Exercise(
             name: name,
-            primaryMuscleGroups: [],
-            equipment: .bodyweightOnly
+            primaryMuscleGroups: primaryMuscleGroups,
+            equipment: equipment
         )
     }
 
@@ -122,13 +128,15 @@ class AgentToolExecutor {
     }
 
     private func getGymEquipment(_ call: ToolCall) -> ToolResult {
-        let gymProfile = GymProfileManager.shared.activeProfile
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
 
-        let equipment = gymProfile?.availableEquipment.map { $0.rawValue } ?? Equipment.allCases.map { $0.rawValue }
-        let machines = gymProfile?.availableMachines.map { $0.rawValue } ?? []
+        let equipment = gymProfile.availableEquipment.map { $0.rawValue }
+        let machines = gymProfile.availableMachines.map { $0.rawValue }
 
         let content: [String: Any] = [
-            "gymName": gymProfile?.name ?? "Default Gym",
+            "gymName": gymProfile.name,
             "equipment": equipment,
             "specificMachines": machines
         ]
@@ -137,39 +145,48 @@ class AgentToolExecutor {
     }
 
     private func getDumbbellWeights(_ call: ToolCall) -> ToolResult {
-        let gymSettings = GymSettings.shared
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
 
         var content: [String: Any] = [:]
 
-        if let specificDumbbells = gymSettings.availableDumbbells {
+        if let specificDumbbells = gymProfile.availableDumbbells {
             content["availableWeights"] = specificDumbbells.sorted()
             content["mode"] = "specific"
         } else {
-            let weights = stride(from: gymSettings.dumbbellMinWeight,
-                               through: gymSettings.dumbbellMaxWeight,
-                               by: gymSettings.dumbbellIncrement).map { $0 }
+            let load = EquipmentLoad(profile: gymProfile, unit: weightUnit)
+            let station = load.on(.dumbbells)
+            // Bounded walk up the loadable dumbbells; a stack this long is not a real rack
+            var weights = [station.nearest(to: 0)]
+            while weights.count < 500, let next = station.next(above: weights[weights.count - 1]) {
+                weights.append(next)
+            }
             content["availableWeights"] = weights
             content["mode"] = "range"
-            content["increment"] = gymSettings.dumbbellIncrement
+            content["increment"] = gymProfile.dumbbellIncrement
         }
 
-        content["minWeight"] = gymSettings.dumbbellMinWeight
-        content["maxWeight"] = gymSettings.dumbbellMaxWeight
+        content["minWeight"] = gymProfile.dumbbellMinWeight
+        content["maxWeight"] = gymProfile.dumbbellMaxWeight
         content["unit"] = weightUnit.abbreviation
 
         return .success(toolCallId: call.id, content: content)
     }
 
     private func getCableWeights(_ call: ToolCall) -> ToolResult {
-        let gymSettings = GymSettings.shared
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
         let exerciseName = call.input["exercise_name"] as? String
 
-        let config = gymSettings.cableConfig(for: exerciseName ?? "")
+        let config = gymProfile.cableConfig(for: exerciseName ?? "")
+        let load = EquipmentLoad(profile: gymProfile, unit: weightUnit)
 
         let content: [String: Any] = [
             "exerciseName": exerciseName ?? "default",
             "availableWeights": config.availableWeights,
-            "stackDescription": config.stackDescription(unit: weightUnit),
+            "stackDescription": config.stackDescription(unit: weightUnit, formatWeight: load.promptText),
             "unit": weightUnit.abbreviation
         ]
 
@@ -180,7 +197,7 @@ class AgentToolExecutor {
         let muscleGroupStrings = call.input["muscle_groups"] as? [String]
         let equipmentStrings = call.input["equipment"] as? [String]
         let difficultyString = call.input["difficulty"] as? String
-        let limit = call.input["limit"] as? Int ?? 20
+        let limit = min(max(int(call, "limit") ?? 20, 1), 100)
 
         // Parse muscle groups
         var targetMuscles: Set<MuscleGroup> = []
@@ -193,7 +210,7 @@ class AgentToolExecutor {
         }
 
         // Get available equipment from gym profile
-        let gymProfile = GymProfileManager.shared.activeProfile
+        let gymProfile = builder?.gymProfile
         var availableEquipment = gymProfile?.availableEquipment ?? Set(Equipment.allCases)
 
         // Filter by requested equipment if specified
@@ -277,43 +294,32 @@ class AgentToolExecutor {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_name")
         }
 
-        let workoutHistory = WorkoutDataManager.shared.getWorkoutHistory()
-
-        var recentSessions: [[String: Any]] = []
-
-        for workout in workoutsMostRecentFirst(workoutHistory).prefix(10) {
-            let workoutUnit = workout.weightUnit
-
-            for exercise in workout.exercises {
-                if exercise.exercise.name.lowercased() == exerciseName.lowercased() {
-                    let completedSets = exercise.sets.filter { $0.completedAt != nil }
-                    if !completedSets.isEmpty {
-                        let setData = completedSets.map { set -> [String: Any] in
-                            var convertedWeight = set.weight ?? 0
-                            if workoutUnit != weightUnit && convertedWeight > 0 {
-                                convertedWeight = WeightUnit.convert(convertedWeight, from: workoutUnit, to: weightUnit)
-                            }
-
-                            return [
-                                "weight": convertedWeight,
-                                "reps": set.actualReps ?? set.targetReps,
-                                "setType": set.setType.rawValue
-                            ]
-                        }
-
-                        recentSessions.append([
-                            "date": workout.completedAt?.ISO8601Format() ?? "unknown",
-                            "sets": setData
-                        ])
+        // The agent sees deload sessions too: they say what the lifter actually lifted.
+        let recentSessions = history.sessions(of: exerciseName, limit: 5, includingDeloads: true)
+            .map { session -> [String: Any] in
+                let setData = session.sets.map { set -> [String: Any] in
+                    var convertedWeight = set.weight ?? 0
+                    if session.unit != weightUnit && convertedWeight > 0 {
+                        convertedWeight = WeightUnit.convert(convertedWeight, from: session.unit, to: weightUnit)
                     }
+
+                    return [
+                        "weight": convertedWeight,
+                        "reps": set.actualReps ?? set.targetReps,
+                        "setType": set.setType.rawValue
+                    ]
                 }
+
+                return [
+                    "date": session.date.ISO8601Format(),
+                    "sets": setData
+                ]
             }
-        }
 
         let content: [String: Any] = [
             "exerciseName": exerciseName,
             "hasHistory": !recentSessions.isEmpty,
-            "sessions": Array(recentSessions.prefix(5)),
+            "sessions": recentSessions,
             "unit": weightUnit.abbreviation
         ]
 
@@ -333,10 +339,10 @@ class AgentToolExecutor {
     }
 
     private func getWorkoutHistory(_ call: ToolCall) -> ToolResult {
-        let limit = call.input["limit"] as? Int ?? 5
-        let workoutHistory = WorkoutDataManager.shared.getWorkoutHistory()
+        let limit = min(max(int(call, "limit") ?? 5, 1), 50)
+        let workoutHistory = history.workouts
 
-        let recentWorkouts = workoutsMostRecentFirst(workoutHistory)
+        let recentWorkouts = workoutHistory
         let workoutData = recentWorkouts.prefix(limit).map { workout -> [String: Any] in
             let muscleGroups = Set(workout.exercises.flatMap { $0.exercise.primaryMuscleGroups })
             return [
@@ -403,34 +409,82 @@ class AgentToolExecutor {
         return .success(toolCallId: call.id, content: content)
     }
 
+    // MARK: - Input validation
+    //
+    // Model input is untrusted: a count of 0 or a negative number used to reach
+    // `1...n` ranges and crash the app. Counts outside their range become error
+    // results the model can correct; rest times are clamped.
+
+    static let maxSets = 20
+    static let maxReps = 100
+    static let maxDropsOrPauses = 6
+    static let maxRestSeconds = 900
+    static let maxWeight = 2000.0
+
+    /// An integer argument; also accepts an integral JSON number decoded as Double.
+    private func int(_ call: ToolCall, _ key: String) -> Int? {
+        if let value = call.input[key] as? Int { return value }
+        if let value = call.input[key] as? Double, value.isFinite, value.rounded() == value,
+           abs(value) < Double(Int32.max) {
+            return Int(value)
+        }
+        return nil
+    }
+
+    /// A numeric argument (Int or Double).
+    private func number(_ call: ToolCall, _ key: String) -> Double? {
+        if let value = call.input[key] as? Double { return value }
+        if let value = call.input[key] as? Int { return Double(value) }
+        return nil
+    }
+
+    static func weightProblem(_ weight: Double) -> String? {
+        guard weight.isFinite, weight >= 0, weight <= maxWeight else {
+            return "weight must be between 0 and \(Int(maxWeight))"
+        }
+        return nil
+    }
+
     private func addExercise(_ call: ToolCall) -> ToolResult {
         guard let builder = builder else {
             return .error(toolCallId: call.id, message: "Builder not available")
         }
 
         // Validate required fields
-        guard let name = call.input["name"] as? String else {
+        guard let rawName = call.input["name"] as? String else {
             return .error(toolCallId: call.id, message: "Missing required field: name")
         }
-        guard let sets = call.input["sets"] as? Int else {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 100 else {
+            return .error(toolCallId: call.id, message: "name must be 1-100 characters")
+        }
+        guard let sets = int(call, "sets") else {
             return .error(toolCallId: call.id, message: "Missing required field: sets")
+        }
+        guard (1...Self.maxSets).contains(sets) else {
+            return .error(toolCallId: call.id, message: "sets must be between 1 and \(Self.maxSets)")
         }
         guard let reps = call.input["reps"] as? String else {
             return .error(toolCallId: call.id, message: "Missing required field: reps")
         }
-        guard let weight = call.input["weight"] as? Double ?? (call.input["weight"] as? Int).map({ Double($0) }) else {
+        guard let weight = number(call, "weight") else {
             return .error(toolCallId: call.id, message: "Missing required field: weight")
         }
-        guard let restSeconds = call.input["rest_seconds"] as? Int else {
+        if let problem = Self.weightProblem(weight) {
+            return .error(toolCallId: call.id, message: problem)
+        }
+        guard let rawRest = int(call, "rest_seconds") else {
             return .error(toolCallId: call.id, message: "Missing required field: rest_seconds")
         }
+        let restSeconds = min(max(rawRest, 0), Self.maxRestSeconds)
 
         let notes = call.input["notes"] as? String ?? ""
 
         let exercise = resolveExercise(named: name)
 
         // Parse reps
-        let targetReps = Int(reps.components(separatedBy: "-").first ?? "10") ?? 10
+        let parsedReps = Int(reps.components(separatedBy: "-").first?.trimmingCharacters(in: .whitespaces) ?? "") ?? 10
+        let targetReps = min(max(parsedReps, 1), Self.maxReps)
 
         // Create sets
         let exerciseSets = (1...sets).map { setNum in
@@ -544,11 +598,17 @@ class AgentToolExecutor {
         guard let exerciseIndex = call.input["exercise_index"] as? Int else {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_index")
         }
-        guard let reps = call.input["reps"] as? Int else {
+        guard let reps = int(call, "reps") else {
             return .error(toolCallId: call.id, message: "Missing required field: reps")
         }
-        guard let weight = call.input["weight"] as? Double ?? (call.input["weight"] as? Int).map({ Double($0) }) else {
+        guard (1...Self.maxReps).contains(reps) else {
+            return .error(toolCallId: call.id, message: "reps must be between 1 and \(Self.maxReps)")
+        }
+        guard let weight = number(call, "weight") else {
             return .error(toolCallId: call.id, message: "Missing required field: weight")
+        }
+        if let problem = Self.weightProblem(weight) {
+            return .error(toolCallId: call.id, message: problem)
         }
 
         do {
@@ -576,14 +636,20 @@ class AgentToolExecutor {
         guard let exerciseIndex = call.input["exercise_index"] as? Int else {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_index")
         }
-        guard let startingWeight = call.input["starting_weight"] as? Double ?? (call.input["starting_weight"] as? Int).map({ Double($0) }) else {
+        guard let startingWeight = number(call, "starting_weight") else {
             return .error(toolCallId: call.id, message: "Missing required field: starting_weight")
         }
-        guard let numDrops = call.input["num_drops"] as? Int else {
+        if let problem = Self.weightProblem(startingWeight) {
+            return .error(toolCallId: call.id, message: problem)
+        }
+        guard let numDrops = int(call, "num_drops") else {
             return .error(toolCallId: call.id, message: "Missing required field: num_drops")
         }
+        guard (1...Self.maxDropsOrPauses).contains(numDrops) else {
+            return .error(toolCallId: call.id, message: "num_drops must be between 1 and \(Self.maxDropsOrPauses)")
+        }
 
-        let dropPercentage = call.input["drop_percentage"] as? Double ?? 0.2
+        let dropPercentage = min(max(number(call, "drop_percentage") ?? 0.2, 0.05), 0.5)
 
         do {
             try builder.addDropSet(
@@ -615,15 +681,22 @@ class AgentToolExecutor {
         guard let exerciseIndex = call.input["exercise_index"] as? Int else {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_index")
         }
-        guard let weight = call.input["weight"] as? Double ?? (call.input["weight"] as? Int).map({ Double($0) }) else {
+        guard let weight = number(call, "weight") else {
             return .error(toolCallId: call.id, message: "Missing required field: weight")
         }
-        guard let numPauses = call.input["num_pauses"] as? Int else {
+        if let problem = Self.weightProblem(weight) {
+            return .error(toolCallId: call.id, message: problem)
+        }
+        guard let numPauses = int(call, "num_pauses") else {
             return .error(toolCallId: call.id, message: "Missing required field: num_pauses")
         }
-        guard let pauseDuration = call.input["pause_duration"] as? Int else {
+        guard (1...Self.maxDropsOrPauses).contains(numPauses) else {
+            return .error(toolCallId: call.id, message: "num_pauses must be between 1 and \(Self.maxDropsOrPauses)")
+        }
+        guard let rawPause = int(call, "pause_duration") else {
             return .error(toolCallId: call.id, message: "Missing required field: pause_duration")
         }
+        let pauseDuration = min(max(rawPause, 5), 120)
 
         do {
             try builder.addRestPauseSet(
@@ -656,12 +729,14 @@ class AgentToolExecutor {
         guard let indices = call.input["exercise_indices"] as? [Int] else {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_indices")
         }
-        guard let restBetween = call.input["rest_between"] as? Int else {
+        guard let rawBetween = int(call, "rest_between") else {
             return .error(toolCallId: call.id, message: "Missing required field: rest_between")
         }
-        guard let restAfter = call.input["rest_after"] as? Int else {
+        guard let rawAfter = int(call, "rest_after") else {
             return .error(toolCallId: call.id, message: "Missing required field: rest_after")
         }
+        let restBetween = min(max(rawBetween, 0), Self.maxRestSeconds)
+        let restAfter = min(max(rawAfter, 0), Self.maxRestSeconds)
 
         let name = call.input["name"] as? String
 

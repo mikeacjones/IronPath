@@ -5,6 +5,8 @@ import SwiftUI
 struct WorkoutDetailView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(GymProfiles.self) private var gymProfiles
+    @Environment(WorkoutHistory.self) private var history
     @State private var editorViewModel: WorkoutEditorViewModel
     @State private var replacementViewModel = ExerciseReplacementViewModel()
 
@@ -45,6 +47,11 @@ struct WorkoutDetailView: View {
     }
 
     var body: some View {
+        editor
+            .equipmentLoad(showing: editorViewModel.workout)
+    }
+
+    private var editor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Deload banner with option to switch to normal
@@ -185,11 +192,11 @@ struct WorkoutDetailView: View {
 
             ExerciseDetailSheet(
                 exercise: currentExercise,
+                history: history,
                 onUpdate: { updatedExercise in
                     editorViewModel.updateExercise(updatedExercise)
                     selectedExercise = nil
                 },
-                workoutWeightUnit: editorViewModel.workout.weightUnit,
                 isLiveWorkout: false,
                 isPendingWorkout: true,
                 showVideosOverride: false,
@@ -288,11 +295,12 @@ struct WorkoutDetailView: View {
             let exerciseName = updatedWorkout.exercises[i].exercise.name
             let equipment = updatedWorkout.exercises[i].exercise.equipment
 
-            if let suggestedWeight = dependencies.workoutDataManager.getSuggestedWeight(
-                for: exerciseName,
-                targetReps: updatedWorkout.exercises[i].sets.first?.targetReps ?? 10,
-                equipment: equipment
-            ) {
+            let load = EquipmentLoad(
+                profile: gymProfiles.active,
+                workout: updatedWorkout
+            )
+
+            if let suggestedWeight = history.suggestedWeight(for: exerciseName, on: equipment, load: load) {
                 // Update all sets with the progressive overload weight
                 for j in 0..<updatedWorkout.exercises[i].sets.count {
                     updatedWorkout.exercises[i].sets[j].weight = suggestedWeight
@@ -300,7 +308,7 @@ struct WorkoutDetailView: View {
             } else if let currentWeight = updatedWorkout.exercises[i].sets.first?.weight {
                 // No history, estimate normal weight as ~1.5x the deload weight
                 let estimatedNormalWeight = currentWeight * 1.5
-                let roundedWeight = dependencies.gymSettings.roundToValidWeight(estimatedNormalWeight, for: equipment, exerciseName: exerciseName)
+                let roundedWeight = load.on(equipment, exercise: exerciseName).nearest(to: estimatedNormalWeight)
                 for j in 0..<updatedWorkout.exercises[i].sets.count {
                     updatedWorkout.exercises[i].sets[j].weight = roundedWeight
                 }

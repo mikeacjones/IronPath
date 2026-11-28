@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - AI Provider Manager
 
-/// Manages AI provider selection, configuration, and API key storage
-/// This is the central point for all AI provider operations
+/// Stores which AI provider and model the lifter selected, and their API keys.
+/// `WorkoutAI` reads the connection from here; it performs no requests itself.
 @Observable
 @MainActor
 final class AIProviderManager {
@@ -24,9 +24,6 @@ final class AIProviderManager {
     }
 
     // MARK: - Private Properties
-
-    private var providers: [AIProviderType: AIProvider] = [:]
-    private let defaultProvider: AIProvider = AnthropicProvider()
 
     private enum Keys {
         static let selectedProvider = "ai_selected_provider"
@@ -49,53 +46,30 @@ final class AIProviderManager {
         // Load saved model selection
         self.selectedModelId = UserDefaults.standard.string(forKey: Keys.selectedModel) ?? ""
 
-        // Initialize providers
-        setupProviders()
-
         // If no model selected, use default for the provider
         if selectedModelId.isEmpty {
-            selectedModelId = currentProvider.availableModels.first?.id ?? ""
+            selectedModelId = selectedProviderType.models.first?.id ?? ""
         }
     }
 
-    private func setupProviders() {
-        providers[.anthropic] = AnthropicProvider()
-        providers[.openai] = OpenAIProvider()
-    }
-
-    // MARK: - Provider Access
-
-    /// Get the currently selected provider
-    var currentProvider: AIProvider {
-        providers[selectedProviderType] ?? defaultProvider
-    }
-
-    /// Get a specific provider by type
-    func provider(for type: AIProviderType) -> AIProvider? {
-        providers[type]
-    }
-
-    /// Get all available providers
-    var allProviders: [AIProvider] {
-        AIProviderType.allCases.compactMap { providers[$0] }
-    }
+    // MARK: - Model Access
 
     /// Currently selected model
     var selectedModel: AIModel? {
-        currentProvider.availableModels.first { $0.id == selectedModelId }
-            ?? currentProvider.availableModels.first
+        selectedProviderType.models.first { $0.id == selectedModelId }
+            ?? selectedProviderType.models.first
     }
 
     // MARK: - Configuration Status
 
     /// Check if the current provider is configured
     var isConfigured: Bool {
-        currentProvider.isConfigured
+        hasAPIKey(for: selectedProviderType)
     }
 
     /// Check if a specific provider is configured
     func isConfigured(_ providerType: AIProviderType) -> Bool {
-        providers[providerType]?.isConfigured ?? false
+        hasAPIKey(for: providerType)
     }
 
     // MARK: - API Key Management
@@ -192,6 +166,6 @@ final class AIProviderManager {
 
     /// Get the model ID for API calls
     var currentModelId: String {
-        selectedModel?.id ?? currentProvider.availableModels.first?.id ?? ""
+        selectedModel?.id ?? selectedProviderType.models.first?.id ?? ""
     }
 }

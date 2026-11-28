@@ -7,45 +7,38 @@ struct StandardSetRow: View {
     let setIndex: Int
     let exerciseName: String
     let equipment: Equipment
-    @Binding var weight: String
+    @Binding var weight: Double?
     @Binding var reps: String
-    @Binding var isCompleted: Bool
+    let isCompleted: Bool
     let onUpdate: (ExerciseSet) -> Void
     let onWeightChanged: ((Int, Double) -> Void)?
     let onRepsChanged: ((Int, Int) -> Void)?
     let onRestPeriodChanged: ((Int, TimeInterval) -> Void)?
-    let suppressRestTimer: Bool
-    let isLastSet: Bool
-    let onSetCompleted: (() -> Void)?
+    let onLog: (SetLogging.Event) -> Void
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
     let workingSetNumber: Int?
     let previousSetWeight: Double?
-    let weightUnit: WeightUnit
 
     @State private var showPlateCalculator = false
-    @State private var restTimerManager = RestTimerManager.shared
 
     init(
         set: ExerciseSet,
         setIndex: Int,
         exerciseName: String,
         equipment: Equipment,
-        weight: Binding<String>,
+        weight: Binding<Double?>,
         reps: Binding<String>,
-        isCompleted: Binding<Bool>,
+        isCompleted: Bool,
         onUpdate: @escaping (ExerciseSet) -> Void,
         onWeightChanged: ((Int, Double) -> Void)? = nil,
         onRepsChanged: ((Int, Int) -> Void)? = nil,
         onRestPeriodChanged: ((Int, TimeInterval) -> Void)? = nil,
-        suppressRestTimer: Bool = false,
-        isLastSet: Bool = false,
-        onSetCompleted: (() -> Void)? = nil,
+        onLog: @escaping (SetLogging.Event) -> Void = { _ in },
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         workingSetNumber: Int? = nil,
-        previousSetWeight: Double? = nil,
-        weightUnit: WeightUnit = .pounds
+        previousSetWeight: Double? = nil
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -53,19 +46,16 @@ struct StandardSetRow: View {
         self.equipment = equipment
         self._weight = weight
         self._reps = reps
-        self._isCompleted = isCompleted
+        self.isCompleted = isCompleted
         self.onUpdate = onUpdate
         self.onWeightChanged = onWeightChanged
         self.onRepsChanged = onRepsChanged
         self.onRestPeriodChanged = onRestPeriodChanged
-        self.suppressRestTimer = suppressRestTimer
-        self.isLastSet = isLastSet
-        self.onSetCompleted = onSetCompleted
+        self.onLog = onLog
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
         self.workingSetNumber = workingSetNumber
         self.previousSetWeight = previousSetWeight
-        self.weightUnit = weightUnit
     }
 
     private var displayNumber: Int {
@@ -85,14 +75,10 @@ struct StandardSetRow: View {
                 equipment: equipment,
                 exerciseName: exerciseName,
                 showPlateCalculator: $showPlateCalculator,
-                weightUnitOverride: weightUnit,
                 onWeightChanged: { newWeight in
                     onWeightChanged?(setIndex, newWeight)
                     var updatedSet = set
                     updatedSet.weight = newWeight
-                    if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
-                        updatedSet.completedAt = Date()
-                    }
                     onUpdate(updatedSet)
                 }
             )
@@ -107,9 +93,6 @@ struct StandardSetRow: View {
                         updatedSet.targetReps = newReps
                     } else {
                         updatedSet.actualReps = newReps
-                        if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
-                            updatedSet.completedAt = Date()
-                        }
                     }
                     onUpdate(updatedSet)
                 }
@@ -128,20 +111,18 @@ struct StandardSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: weight ?? 0,
                     exerciseName: exerciseName,
-                    weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
-                        weight = formatWeight(selectedWeight)
+                        weight = selectedWeight
                         showPlateCalculator = false
                     }
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: weight ?? 0,
                     equipment: equipment,
                     exerciseName: exerciseName,
-                    weightUnitOverride: weightUnit,
                     previousWeight: previousSetWeight
                 )
             }
@@ -149,33 +130,10 @@ struct StandardSetRow: View {
     }
 
     private func markComplete() {
-        var updatedSet = set
-
-        if !isCompleted {
-            if let weightValue = Double(weight) {
-                updatedSet.weight = weightValue
-            }
-            if let repsValue = Int(reps) {
-                updatedSet.actualReps = repsValue
-            }
-            updatedSet.completedAt = Date()
-
-            if !suppressRestTimer && !isLastSet {
-                restTimerManager.startTimer(
-                    duration: set.restPeriod,
-                    exerciseName: exerciseName,
-                    setNumber: set.setNumber
-                )
-            }
+        if isCompleted {
+            onLog(.uncomplete())
         } else {
-            updatedSet.completedAt = nil
-        }
-
-        isCompleted.toggle()
-        onUpdate(updatedSet)
-
-        if updatedSet.completedAt != nil {
-            onSetCompleted?()
+            onLog(.complete(.init(weight: weight, reps: Int(reps))))
         }
     }
 }
@@ -187,35 +145,28 @@ struct WarmupSetRow: View {
     let setIndex: Int
     let exerciseName: String
     let equipment: Equipment
-    @Binding var weight: String
+    @Binding var weight: Double?
     @Binding var reps: String
-    @Binding var isCompleted: Bool
+    let isCompleted: Bool
     let onUpdate: (ExerciseSet) -> Void
-    let suppressRestTimer: Bool
-    let isLastSet: Bool
-    let onSetCompleted: (() -> Void)?
+    let onLog: (SetLogging.Event) -> Void
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
-    let weightUnit: WeightUnit
 
     @State private var showPlateCalculator = false
-    @State private var restTimerManager = RestTimerManager.shared
 
     init(
         set: ExerciseSet,
         setIndex: Int,
         exerciseName: String,
         equipment: Equipment,
-        weight: Binding<String>,
+        weight: Binding<Double?>,
         reps: Binding<String>,
-        isCompleted: Binding<Bool>,
+        isCompleted: Bool,
         onUpdate: @escaping (ExerciseSet) -> Void,
-        suppressRestTimer: Bool = false,
-        isLastSet: Bool = false,
-        onSetCompleted: (() -> Void)? = nil,
+        onLog: @escaping (SetLogging.Event) -> Void = { _ in },
         isLiveWorkout: Bool = true,
-        isPendingWorkout: Bool = false,
-        weightUnit: WeightUnit = .pounds
+        isPendingWorkout: Bool = false
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -223,14 +174,11 @@ struct WarmupSetRow: View {
         self.equipment = equipment
         self._weight = weight
         self._reps = reps
-        self._isCompleted = isCompleted
+        self.isCompleted = isCompleted
         self.onUpdate = onUpdate
-        self.suppressRestTimer = suppressRestTimer
-        self.isLastSet = isLastSet
-        self.onSetCompleted = onSetCompleted
+        self.onLog = onLog
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
-        self.weightUnit = weightUnit
     }
 
     var body: some View {
@@ -249,13 +197,9 @@ struct WarmupSetRow: View {
                 equipment: equipment,
                 exerciseName: exerciseName,
                 showPlateCalculator: $showPlateCalculator,
-                weightUnitOverride: weightUnit,
                 onWeightChanged: { newWeight in
                     var updatedSet = set
                     updatedSet.weight = newWeight
-                    if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
-                        updatedSet.completedAt = Date()
-                    }
                     onUpdate(updatedSet)
                 }
             )
@@ -269,9 +213,6 @@ struct WarmupSetRow: View {
                         updatedSet.targetReps = newReps
                     } else {
                         updatedSet.actualReps = newReps
-                        if !isLiveWorkout && !isPendingWorkout && updatedSet.completedAt == nil {
-                            updatedSet.completedAt = Date()
-                        }
                     }
                     onUpdate(updatedSet)
                 }
@@ -290,49 +231,28 @@ struct WarmupSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: weight ?? 0,
                     exerciseName: exerciseName,
-                    weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
-                        weight = formatWeight(selectedWeight)
+                        weight = selectedWeight
                         showPlateCalculator = false
                     }
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: weight ?? 0,
                     equipment: equipment,
-                    exerciseName: exerciseName,
-                    weightUnitOverride: weightUnit
+                    exerciseName: exerciseName
                 )
             }
         }
     }
 
     private func markComplete() {
-        var updatedSet = set
-
-        if !isCompleted {
-            if let weightValue = Double(weight) {
-                updatedSet.weight = weightValue
-            }
-            if let repsValue = Int(reps) {
-                updatedSet.actualReps = repsValue
-            }
-            updatedSet.completedAt = Date()
-
-            if !suppressRestTimer && !isLastSet {
-                restTimerManager.startTimer(
-                    duration: set.restPeriod,
-                    exerciseName: exerciseName,
-                    setNumber: set.setNumber
-                )
-            }
+        if isCompleted {
+            onLog(.uncomplete())
         } else {
-            updatedSet.completedAt = nil
+            onLog(.complete(.init(weight: weight, reps: Int(reps))))
         }
-
-        isCompleted.toggle()
-        onUpdate(updatedSet)
     }
 }

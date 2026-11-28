@@ -38,14 +38,23 @@ struct CompletionStatCard: View {
 
 // MARK: - PR Card
 
+private extension PersonalRecord.Kind {
+    var icon: String {
+        switch self {
+        case .weight: return "scalemass.fill"
+        case .volume: return "chart.bar.fill"
+        }
+    }
+}
+
 /// A card displaying a personal record achievement
 struct PRCard: View {
-    let pr: WorkoutPR
-    let weightUnit: WeightUnit
+    @Environment(\.equipmentLoad) private var load
+    let pr: PersonalRecord
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: pr.type.icon)
+            Image(systemName: pr.kind.icon)
                 .font(.title2)
                 .foregroundStyle(.yellow)
                 .frame(width: 40)
@@ -55,7 +64,7 @@ struct PRCard: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text(pr.type.displayName)
+                Text(pr.kind.displayName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -63,12 +72,12 @@ struct PRCard: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(formatValue(pr.newValue, for: pr.type))
+                Text(formatValue(pr.value, for: pr.kind))
                     .font(.headline)
                     .foregroundStyle(.green)
 
-                if let prev = pr.previousValue {
-                    Text("was \(formatValue(prev, for: pr.type))")
+                if let prev = pr.previous {
+                    Text("was \(formatValue(prev, for: pr.kind))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -84,18 +93,12 @@ struct PRCard: View {
         .padding(.horizontal)
     }
 
-    private func formatValue(_ value: Double, for type: WorkoutPR.PRType) -> String {
-        let unit = weightUnit.abbreviation
-        switch type {
+    private func formatValue(_ value: Double, for kind: PersonalRecord.Kind) -> String {
+        switch kind {
         case .weight:
-            return "\(formatWeight(value)) \(unit)"
+            return load.text(value)
         case .volume:
-            if value >= 1000 {
-                return String(format: "%.1fK %@", value / 1000, unit)
-            }
-            return "\(formatWeight(value)) \(unit)"
-        case .reps:
-            return "\(Int(value)) reps"
+            return load.volume(value)
         }
     }
 }
@@ -128,6 +131,7 @@ struct SummarySuccessHeader: View {
 
 /// Grid of workout statistics cards
 struct SummaryStatsGrid: View {
+    @Environment(\.equipmentLoad) private var load
     let workout: Workout
     let estimatedCalories: Int?
     let isEstimatingCalories: Bool
@@ -144,7 +148,7 @@ struct SummaryStatsGrid: View {
 
                 CompletionStatCard(
                     icon: "scalemass.fill",
-                    value: formatVolume(workout.totalVolume),
+                    value: load.volume(workout.totalVolume, showingUnit: false),
                     label: "Volume",
                     color: .purple
                 )
@@ -179,13 +183,6 @@ struct SummaryStatsGrid: View {
         }
         return "\(minutes)m"
     }
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.1fK", volume / 1000)
-        }
-        return "\(Int(volume))"
-    }
 }
 
 // MARK: - AI Summary Section
@@ -195,7 +192,20 @@ struct AISummarySection: View {
     let aiSummary: String?
     let isGeneratingAISummary: Bool
 
+    /// The summary text, or nil when there is nothing to show (off, failed, or blank).
+    private var text: String? {
+        guard let summary = aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !summary.isEmpty else { return nil }
+        return summary
+    }
+
     var body: some View {
+        if isGeneratingAISummary || text != nil {
+            section
+        }
+    }
+
+    private var section: some View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "text.bubble")
@@ -217,7 +227,7 @@ struct AISummarySection: View {
                 .background(Color(.secondarySystemBackground))
                 .cornerRadius(12)
                 .padding(.horizontal)
-            } else if let summary = aiSummary {
+            } else if let summary = text {
                 Text(summary)
                     .font(.body)
                     .foregroundStyle(.primary)
@@ -235,8 +245,7 @@ struct AISummarySection: View {
 
 /// Section displaying personal records achieved
 struct PersonalRecordsSection: View {
-    let workoutPRs: [WorkoutPR]
-    let weightUnit: WeightUnit
+    let workoutPRs: [PersonalRecord]
 
     var body: some View {
         VStack(spacing: 12) {
@@ -250,7 +259,7 @@ struct PersonalRecordsSection: View {
             .padding(.horizontal)
 
             ForEach(workoutPRs) { pr in
-                PRCard(pr: pr, weightUnit: weightUnit)
+                PRCard(pr: pr)
             }
         }
     }

@@ -16,6 +16,6 @@
 
 | Directory | What | When to read |
 | --------- | ---- | ------------ |
-| `Components/` | SetRowView, rest timer components | Workout row components |
+| `Components/` | Exercise card, rest timer components | Workout row components |
 | `Calculators/` | Plate and cable calculators | Weight calculation UI |
 | `Sheets/` | Completion summary, replacement sheets | Workout modal views |

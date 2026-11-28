@@ -88,25 +88,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return Array(allWeights).sorted()
     }
 
-    /// Find the nearest available weight
-    func nearestWeight(to target: Double) -> Double {
-        let weights = availableWeights
-        guard !weights.isEmpty else { return target }
-        return weights.min(by: { abs($0 - target) < abs($1 - target) }) ?? target
-    }
-
-    /// Get weights near target for selection UI
-    func weightsNear(_ target: Double, count: Int = 5) -> [Double] {
-        let weights = availableWeights
-        guard let nearestIndex = weights.firstIndex(where: { $0 >= target }) else {
-            return Array(weights.suffix(count))
-        }
-
-        let startIndex = max(0, nearestIndex - count/2)
-        let endIndex = min(weights.count, startIndex + count)
-        return Array(weights[startIndex..<endIndex])
-    }
-
     /// Default cable machine config (simple 5lb increments)
     static var defaultConfig: CableMachineConfig {
         CableMachineConfig(
@@ -128,35 +109,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return unit == .kilograms ? defaultConfigKg : defaultConfig
     }
 
-    /// Return a copy with all stored weight values converted to another unit.
-    func converted(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> CableMachineConfig {
-        guard sourceUnit != targetUnit else { return self }
-
-        var converted = self
-        converted.plateTiers = plateTiers.map { tier in
-            var convertedTier = tier
-            convertedTier.plateWeight = Self.roundEquipmentWeight(
-                WeightUnit.convert(tier.plateWeight, from: sourceUnit, to: targetUnit),
-                unit: targetUnit
-            )
-            return convertedTier
-        }
-        converted.freeWeights = freeWeights.map { freeWeight in
-            var convertedFreeWeight = freeWeight
-            convertedFreeWeight.weight = Self.roundEquipmentWeight(
-                WeightUnit.convert(freeWeight.weight, from: sourceUnit, to: targetUnit),
-                unit: targetUnit
-            )
-            return convertedFreeWeight
-        }
-        return converted
-    }
-
-    private static func roundEquipmentWeight(_ weight: Double, unit: WeightUnit) -> Double {
-        let increment = unit == .kilograms ? 1.25 : 2.5
-        return (weight / increment).rounded() * increment
-    }
-
     /// Example: Lat pulldown with 6x9lb then 12.5lb plates
     static var latPulldownExample: CableMachineConfig {
         CableMachineConfig(
@@ -168,19 +120,16 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         )
     }
 
-    /// Human-readable description of the weight stack
-    func stackDescription(unit: WeightUnit) -> String {
-        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight))\(unit.abbreviation)" }.joined(separator: " + ")
+    /// Human-readable description of the weight stack. `formatWeight` writes each number
+    /// without its unit: screens pass the locale's style, text sent to a language model
+    /// passes `EquipmentLoad.promptText`.
+    func stackDescription(unit: WeightUnit, formatWeight: (Double) -> String) -> String {
+        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight)) \(unit.abbreviation)" }.joined(separator: " + ")
         if !freeWeights.isEmpty {
-            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight))\(unit.abbreviation)" }.joined(separator: ", ")
+            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight)) \(unit.abbreviation)" }.joined(separator: ", ")
             desc += " + free: \(freeWeightStr)"
         }
         return desc
-    }
-
-    /// Check if a specific weight is achievable with this configuration
-    func isValidWeight(_ weight: Double) -> Bool {
-        availableWeights.contains { abs($0 - weight) < 0.01 }
     }
 
     /// Get the breakdown of a weight into pin position and free weight total
@@ -217,61 +166,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         }
 
         return nil
-    }
-
-    /// Get the pin location (plate number) for a given weight
-    /// Returns nil if the weight is not achievable
-    func pinLocation(for weight: Double) -> Int? {
-        // First check if it's an exact stack weight
-        if let pin = pinLocationForStackWeight(weight) {
-            return pin
-        }
-
-        // Check if it's achievable with free weights
-        if let breakdown = weightBreakdown(for: weight) {
-            return breakdown.pin
-        }
-
-        return nil
-    }
-
-    /// Get detailed pin info including which tier and any free weight
-    func pinInfo(for weight: Double) -> (pinNumber: Int, tierDescription: String, freeWeight: Double)? {
-        guard weight > 0 else { return nil }
-
-        // Get the weight breakdown
-        guard let breakdown = weightBreakdown(for: weight) else {
-            return nil
-        }
-
-        // Handle case where pin weight is 0 (only free weights used)
-        if breakdown.pinWeight == 0 {
-            return (0, "No pin (free weights only)", breakdown.freeWeight)
-        }
-
-        // Now find the tier info for the stack weight
-        var currentWeight: Double = 0
-        var plateNumber = 0
-        var platesInCurrentTier = 0
-
-        for tier in plateTiers {
-            for plateInTier in 0..<tier.plateCount {
-                plateNumber += 1
-                platesInCurrentTier = plateInTier + 1
-                currentWeight += tier.plateWeight
-                if abs(currentWeight - breakdown.pinWeight) < 0.01 {
-                    let tierDesc = "Plate \(platesInCurrentTier) of \(tier.plateCount) @ \(formatWeight(tier.plateWeight))lb"
-                    return (plateNumber, tierDesc, breakdown.freeWeight)
-                }
-            }
-            platesInCurrentTier = 0
-        }
-
-        return nil
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: .pounds, includeUnit: false)
     }
 
     // MARK: - Migration from old format

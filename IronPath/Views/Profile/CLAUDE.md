@@ -11,4 +11,5 @@
 | `GymEquipmentSettingsView.swift` | Equipment settings | Gym equipment config |
 | `CableEquipmentViews.swift` | Cable machine config | Cable equipment UI |
 | `DumbbellConfigurationView.swift` | Dumbbell availability | Dumbbell range config |
+| `KettlebellConfigurationView.swift` | Kettlebell weights editor | Kettlebell list editing |
 | `AIConfigurationView.swift` | AI provider setup | AI settings |

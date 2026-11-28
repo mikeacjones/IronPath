@@ -50,12 +50,24 @@ final class CloudSyncManager {
 
     // CloudKit record types (large data)
     private enum RecordTypes {
-        static let workoutHistory = "WorkoutHistory"
-        static let gymSettings = "GymSettings"
+        /// The record type keeps its original name so existing iCloud data stays readable.
+        static let gymProfiles = "GymSettings"
     }
 
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+
+    /// The Gym Profiles' subscriber; see `GymProfileStorage.onRemoteChange`.
+    @ObservationIgnored
+    private var gymRemoteChangeHandler: (@MainActor () -> Void)?
+
+    /// Workout History's subscriber; see `WorkoutHistoryStorage.onWorkoutHistoryReplaced`.
+    @ObservationIgnored
+    private var workoutHistoryReplacedHandler: (@MainActor () -> Void)?
+
+    /// Serialises every sync of Workout History with iCloud.
+    @ObservationIgnored
+    private lazy var workoutHistorySync: WorkoutHistorySyncQueue = makeWorkoutHistorySync()
 
     private init() {
         // Register for iCloud KV change notifications (always register, check availability when handling)
@@ -116,6 +128,7 @@ final class CloudSyncManager {
         case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange:
             Task { @MainActor in
                 NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                self.gymRemoteChangeHandler?()
             }
         case NSUbiquitousKeyValueStoreQuotaViolationChange:
             AppLogger.cloud.warning("iCloud KV storage quota exceeded")
@@ -129,8 +142,8 @@ final class CloudSyncManager {
     // MARK: - CloudKit Data Fetch
 
     private func fetchCloudKitData() async {
-        await fetchWorkoutHistoryFromCloud()
-        await fetchGymSettingsFromCloud()
+        await syncWorkoutHistory()
+        await fetchGymProfilesFromCloud()
     }
 
     // MARK: - User Profile (KV Store - small data)
@@ -203,140 +216,63 @@ final class CloudSyncManager {
 
     // MARK: - Workout History (CloudKit - large data)
 
+    /// Where the history document lives on this device.
+    private var workoutHistoryLocal: WorkoutHistoryLocalStore { WorkoutHistoryLocalStore() }
+
+    /// Writes `workouts` locally, recording any workout that disappeared since the last write
+    /// as a deletion, then queues an upload. Refuses when stored history cannot be read.
     func saveWorkoutHistory(_ workouts: [Workout]) {
-        guard let data = try? encoder.encode(workouts) else { return }
-
-        // Always save locally first with timestamp
-        let now = Date()
-        UserDefaults.standard.set(data, forKey: "workout_history")
-        UserDefaults.standard.set(now, forKey: "workout_history_updated")
-
-        // Save to CloudKit
-        Task {
-            await saveWorkoutHistoryToCloud(data)
-        }
-    }
-
-    func loadWorkoutHistory() -> [Workout] {
-        // Return local data immediately (CloudKit fetches async on init)
-        if let data = UserDefaults.standard.data(forKey: "workout_history"),
-           let workouts = try? decoder.decode([Workout].self, from: data) {
-            return workouts
-        }
-        return []
-    }
-
-    /// Force fetch workout history from CloudKit (useful after reinstall)
-    func fetchWorkoutHistorySync() async -> [Workout] {
-        await fetchWorkoutHistoryFromCloud()
-        return loadWorkoutHistory()
-    }
-
-    private func saveWorkoutHistoryToCloud(_ data: Data) async {
-        let recordID = CKRecord.ID(recordName: "workout_history_v1")
-        let record = CKRecord(recordType: RecordTypes.workoutHistory, recordID: recordID)
-        record["data"] = data as CKRecordValue
-        record["updatedAt"] = Date() as CKRecordValue
-
         do {
-            _ = try await privateDatabase.save(record)
-        } catch let error as CKError where error.code == .serverRecordChanged {
-            // Record exists, fetch and update
-            do {
-                let existingRecord = try await privateDatabase.record(for: recordID)
-                existingRecord["data"] = data as CKRecordValue
-                existingRecord["updatedAt"] = Date() as CKRecordValue
-                _ = try await privateDatabase.save(existingRecord)
-            } catch {
-                // Silently fail - local storage is the fallback
+            let next = try workoutHistoryLocal.load().replacingWorkouts(with: workouts, now: Date())
+            guard workoutHistoryLocal.save(next) else {
+                AppLogger.cloud.error("Workout history could not be written locally")
+                return
             }
-        } catch let error as CKError where error.code == .notAuthenticated {
-            // User not signed into iCloud - silently use local storage only
-            return
         } catch {
-            // Other errors - silently fail, local storage is the fallback
+            AppLogger.cloud.error("Workout history not saved: stored history could not be read: \(error.localizedDescription)")
+            return
         }
+        requestWorkoutHistorySync()
     }
 
-    private func fetchWorkoutHistoryFromCloud() async {
+    /// Returns [] when nothing is stored; throws when stored data exists and cannot be decoded.
+    /// Reading the old "workout_history" array migrates it into the document.
+    func loadWorkoutHistory() throws -> [Workout] {
+        try workoutHistoryLocal.load().workouts
+    }
+
+    /// Fetches the iCloud copy, merges it into the local history and uploads what iCloud lacks.
+    /// Runs on launch and when the app returns to the foreground.
+    func syncWorkoutHistory() async {
         guard isICloudAvailable else { return }
+        await workoutHistorySync.sync()
+    }
 
-        let recordID = CKRecord.ID(recordName: "workout_history_v1")
+    private func requestWorkoutHistorySync() {
+        guard isICloudAvailable else { return }
+        workoutHistorySync.requestSync()
+    }
 
-        // Retry logic for transient failures
-        var retryCount = 0
-        let maxRetries = 3
-
-        while retryCount < maxRetries {
-            do {
-                let record = try await privateDatabase.record(for: recordID)
-                if let data = record["data"] as? Data,
-                   let cloudUpdatedAt = record["updatedAt"] as? Date {
-
-                    // Check if local data exists
-                    let localData = UserDefaults.standard.data(forKey: "workout_history")
-                    let localUpdatedAt = UserDefaults.standard.object(forKey: "workout_history_updated") as? Date ?? Date.distantPast
-
-                    // If local is empty (fresh install) or cloud is newer, use cloud data
-                    let localWorkouts = localData.flatMap { try? decoder.decode([Workout].self, from: $0) } ?? []
-                    let localIsEmpty = localWorkouts.isEmpty
-
-                    if localIsEmpty || cloudUpdatedAt > localUpdatedAt {
-                        // Cloud is newer or local is empty, update local
-                        UserDefaults.standard.set(data, forKey: "workout_history")
-                        UserDefaults.standard.set(cloudUpdatedAt, forKey: "workout_history_updated")
-
-                        let restoredCount = (try? decoder.decode([Workout].self, from: data))?.count ?? 0
-
-                        self.restoredWorkoutsCount = restoredCount
-                        NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
-                        AppLogger.cloud.info("Restored \(restoredCount) workouts from iCloud")
-                    } else if let localData, !localWorkouts.isEmpty, localUpdatedAt > cloudUpdatedAt {
-                        // Local is newer and not empty, push to cloud
-                        await saveWorkoutHistoryToCloud(localData)
-                    }
+    private func makeWorkoutHistorySync() -> WorkoutHistorySyncQueue {
+        WorkoutHistorySyncQueue(
+            remote: CloudKitWorkoutHistoryRemote(database: privateDatabase),
+            readLocal: { [weak self] in
+                guard let self else { return .empty }
+                return try self.workoutHistoryLocal.load()
+            },
+            writeLocal: { [weak self] merged in
+                self?.workoutHistoryLocal.save(merged)
+            },
+            onMergedRemoteChanges: { [weak self] added in
+                guard let self else { return }
+                if !self.hasCompletedInitialSync, added > 0 {
+                    self.restoredWorkoutsCount += added
                 }
-                return // Success, exit retry loop
-
-            } catch let error as CKError where error.code == .unknownItem {
-                // No cloud record exists yet, push local data if available
-                if let localData = UserDefaults.standard.data(forKey: "workout_history") {
-                    await saveWorkoutHistoryToCloud(localData)
-                    AppLogger.cloud.info("Pushed local workout history to iCloud (no cloud record existed)")
-                }
-                return
-
-            } catch let error as CKError where error.code == .notAuthenticated {
-                // User not signed into iCloud - silently use local storage only
-                AppLogger.cloud.info("User not signed into iCloud")
-                return
-
-            } catch let error as CKError where error.code == .networkUnavailable || error.code == .networkFailure {
-                // Network issue - retry
-                retryCount += 1
-                if retryCount < maxRetries {
-                    AppLogger.cloud.warning("Network error, retrying (\(retryCount)/\(maxRetries))...")
-                    try? await Task.sleep(nanoseconds: UInt64(retryCount) * 1_000_000_000) // Exponential backoff
-                } else {
-                    AppLogger.cloud.error("Network error after \(maxRetries) retries: \(error.localizedDescription)")
-                }
-
-            } catch let error as CKError where error.code == .serviceUnavailable || error.code == .requestRateLimited {
-                // Service temporarily unavailable - retry with longer delay
-                retryCount += 1
-                if retryCount < maxRetries {
-                    AppLogger.cloud.warning("Service unavailable, retrying (\(retryCount)/\(maxRetries))...")
-                    try? await Task.sleep(nanoseconds: UInt64(retryCount * 2) * 1_000_000_000)
-                } else {
-                    AppLogger.cloud.error("Service unavailable after \(maxRetries) retries")
-                }
-
-            } catch {
-                // Log error for debugging
-                AppLogger.cloud.error("Error fetching workout history: \(error.localizedDescription)")
-                return
+                NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                self.workoutHistoryReplacedHandler?()
+                AppLogger.cloud.info("Merged iCloud workout history; \(added) workouts added")
             }
-        }
+        )
     }
 
     // MARK: - Active Gym Profile ID (KV Store)
@@ -388,7 +324,7 @@ final class CloudSyncManager {
         UserDefaults.standard.set(Date(), forKey: "gym_settings_updated")
 
         Task {
-            await saveGymSettingsToCloud(data)
+            await saveGymProfilesToCloud(data)
         }
     }
 
@@ -396,25 +332,9 @@ final class CloudSyncManager {
         return UserDefaults.standard.data(forKey: "gymProfiles")
     }
 
-    // Legacy compatibility
-    func saveGymSettings(_ settings: GymSettings) {
-        // This is called from GymProfileManager, which handles saving gym profiles
-        // The actual save is done via saveGymProfiles
-        if let data = UserDefaults.standard.data(forKey: "gymProfiles") {
-            Task {
-                await saveGymSettingsToCloud(data)
-            }
-        }
-    }
-
-    func loadGymSettings() -> GymSettings? {
-        // GymSettings loads from GymProfileManager, not directly
-        return nil
-    }
-
-    private func saveGymSettingsToCloud(_ data: Data) async {
+    private func saveGymProfilesToCloud(_ data: Data) async {
         let recordID = CKRecord.ID(recordName: "gym_settings_v1")
-        let record = CKRecord(recordType: RecordTypes.gymSettings, recordID: recordID)
+        let record = CKRecord(recordType: RecordTypes.gymProfiles, recordID: recordID)
         record["data"] = data as CKRecordValue
         record["updatedAt"] = Date() as CKRecordValue
 
@@ -437,7 +357,7 @@ final class CloudSyncManager {
         }
     }
 
-    private func fetchGymSettingsFromCloud() async {
+    private func fetchGymProfilesFromCloud() async {
         guard isICloudAvailable else { return }
 
         let recordID = CKRecord.ID(recordName: "gym_settings_v1")
@@ -457,15 +377,15 @@ final class CloudSyncManager {
                     UserDefaults.standard.set(data, forKey: "gymProfiles")
                     UserDefaults.standard.set(cloudUpdatedAt, forKey: "gym_settings_updated")
 
-                    NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                    gymRemoteChangeHandler?()
                     AppLogger.cloud.info("Restored gym settings from iCloud")
                 } else if let localData, localUpdatedAt > cloudUpdatedAt {
-                    await saveGymSettingsToCloud(localData)
+                    await saveGymProfilesToCloud(localData)
                 }
             }
         } catch let error as CKError where error.code == .unknownItem {
             if let localData = UserDefaults.standard.data(forKey: "gymProfiles") {
-                await saveGymSettingsToCloud(localData)
+                await saveGymProfilesToCloud(localData)
                 AppLogger.cloud.info("Pushed gym settings to iCloud (no cloud record existed)")
             }
         } catch let error as CKError where error.code == .notAuthenticated {
@@ -512,24 +432,18 @@ final class CloudSyncManager {
         kvStore.synchronize()
     }
 
-    // MARK: - Force Sync
-
-    func forceSync() {
-        if isICloudAvailable {
-            kvStore.synchronize()
-        }
-        Task {
-            await fetchCloudKitData()
-        }
-    }
-
     // MARK: - Clear All Data
 
     /// Clears all app data from both local storage and iCloud
     func clearAllData() async {
         // Clear local UserDefaults
         let defaults = UserDefaults.standard
-        defaults.removeObject(forKey: "workout_history")
+        // Workout History is not removed: the cleared document tells other devices to drop
+        // everything modified up to now, and replaces the old array.
+        let cleared = ((try? workoutHistoryLocal.load()) ?? .empty).cleared(at: Date())
+        if workoutHistoryLocal.save(cleared) {
+            defaults.removeObject(forKey: WorkoutHistoryLocalStore.legacyKey)
+        }
         defaults.removeObject(forKey: "workout_history_updated")
         defaults.removeObject(forKey: "user_profile")
         defaults.removeObject(forKey: "hasCompletedOnboarding")
@@ -539,6 +453,7 @@ final class CloudSyncManager {
         defaults.removeObject(forKey: "anthropic_api_key")
         defaults.removeObject(forKey: "openai_api_key")
         defaults.removeObject(forKey: "exercisePreferences")
+        workoutHistoryReplacedHandler?()
         KeychainStore.delete(forKey: "anthropic_api_key")
         KeychainStore.delete(forKey: "openai_api_key")
 
@@ -552,9 +467,12 @@ final class CloudSyncManager {
             kvStore.synchronize()
         }
 
+        // Upload the cleared history; a sync that cannot run now is retried on the next launch
+        // or foreground.
+        await syncWorkoutHistory()
+
         // Delete CloudKit records
-        await deleteCloudKitRecord(recordName: "workout_history_v1", recordType: RecordTypes.workoutHistory)
-        await deleteCloudKitRecord(recordName: "gym_settings_v1", recordType: RecordTypes.gymSettings)
+        await deleteCloudKitRecord(recordName: "gym_settings_v1", recordType: RecordTypes.gymProfiles)
 
         // Reset restored count
         restoredWorkoutsCount = 0
@@ -586,4 +504,104 @@ final class CloudSyncManager {
 
 extension Notification.Name {
     static let cloudDataDidSync = Notification.Name("cloudDataDidSync")
+}
+
+// MARK: - Gym Profile Storage
+
+/// The only writer of the "gymProfiles" key.
+extension CloudSyncManager: GymProfileStorage {
+    func load() -> StoredGymProfiles {
+        StoredGymProfiles(profiles: loadGymProfiles(), activeProfileID: loadActiveGymProfileId())
+    }
+
+    func saveProfiles(_ data: Data) {
+        saveGymProfiles(data)
+    }
+
+    func saveActiveProfileID(_ id: UUID) {
+        saveActiveGymProfileId(id)
+    }
+
+    func onRemoteChange(_ handler: @escaping @MainActor () -> Void) {
+        gymRemoteChangeHandler = handler
+    }
+}
+
+// MARK: - Workout History Storage
+
+/// The only writer of the "workout_history" key.
+extension CloudSyncManager: WorkoutHistoryStorage {
+    func onWorkoutHistoryReplaced(_ handler: @escaping @MainActor () -> Void) {
+        workoutHistoryReplacedHandler = handler
+    }
+}
+
+// MARK: - CloudKit Workout History Remote
+
+/// Workout History as one CloudKit record. The document is a `CKAsset` in the `document`
+/// field, which is not bound by the record size limit. The legacy `data` field keeps the
+/// workouts as a JSON array for older builds while they fit.
+@MainActor
+final class CloudKitWorkoutHistoryRemote: WorkoutHistoryRemote {
+    private static let recordType = "WorkoutHistory"
+    private static let recordID = CKRecord.ID(recordName: "workout_history_v1")
+
+    private let database: CKDatabase
+
+    init(database: CKDatabase) {
+        self.database = database
+    }
+
+    func fetch() async throws -> WorkoutHistoryRemoteSnapshot? {
+        let record: CKRecord
+        do {
+            record = try await database.record(for: Self.recordID)
+        } catch let error as CKError where error.code == .unknownItem {
+            return nil
+        } catch let error as CKError where error.code == .notAuthenticated {
+            throw WorkoutHistoryRemoteError.notSignedIn
+        }
+
+        var document: WorkoutHistoryDocument?
+        if let url = (record["document"] as? CKAsset)?.fileURL {
+            document = try JSONDecoder().decode(WorkoutHistoryDocument.self, from: Data(contentsOf: url))
+        }
+        let legacy = (record["data"] as? Data).flatMap { try? JSONDecoder().decode([Workout].self, from: $0) }
+        return WorkoutHistoryRemoteSnapshot(document: document, legacyWorkouts: legacy, token: record)
+    }
+
+    func save(
+        _ document: WorkoutHistoryDocument,
+        legacyWorkoutsData: Data?,
+        replacing snapshot: WorkoutHistoryRemoteSnapshot?
+    ) async throws {
+        let record = (snapshot?.token as? CKRecord)
+            ?? CKRecord(recordType: Self.recordType, recordID: Self.recordID)
+
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("workout_history_\(UUID().uuidString).json")
+        try JSONEncoder().encode(document).write(to: fileURL)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+
+        record["document"] = CKAsset(fileURL: fileURL)
+        if let legacyWorkoutsData {
+            record["data"] = legacyWorkoutsData as CKRecordValue
+        }
+        record["updatedAt"] = Date() as CKRecordValue
+
+        do {
+            let (results, _) = try await database.modifyRecords(
+                saving: [record],
+                deleting: [],
+                savePolicy: .ifServerRecordUnchanged
+            )
+            if case .failure(let error)? = results[record.recordID] {
+                throw error
+            }
+        } catch let error as CKError where error.code == .serverRecordChanged {
+            throw WorkoutHistoryRemoteError.conflict
+        } catch let error as CKError where error.code == .notAuthenticated {
+            throw WorkoutHistoryRemoteError.notSignedIn
+        }
+    }
 }

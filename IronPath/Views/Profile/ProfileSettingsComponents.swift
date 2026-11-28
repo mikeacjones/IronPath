@@ -26,7 +26,7 @@ struct AIProviderSection: View {
 
     private var providerStatus: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(providerManager.currentProvider.displayName)
+            Text(providerManager.selectedProviderType.shortName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if providerManager.isConfigured {
@@ -50,7 +50,7 @@ struct AIProviderSection: View {
 
     private var footerText: String {
         if providerManager.isConfigured {
-            return "Using \(providerManager.currentProvider.displayName) for workout generation."
+            return "Using \(providerManager.selectedProviderType.shortName) for workout generation."
         } else {
             return "Configure an AI provider to generate personalized workouts."
         }
@@ -147,6 +147,7 @@ struct NotificationsSection: View {
 
 struct DataManagementSection: View {
     @Environment(AppState.self) var appState
+    @Environment(WorkoutHistory.self) private var history
     @State private var showingExportOptions = false
     @State private var showingResetConfirmation = false
     @State private var exportData: ExportData?
@@ -173,14 +174,10 @@ struct DataManagementSection: View {
         }
         .confirmationDialog("Export Workout Data", isPresented: $showingExportOptions, titleVisibility: .visible) {
             Button("Export as JSON") {
-                if let data = WorkoutDataManager.shared.exportHistoryAsJSON(),
-                   let string = String(data: data, encoding: .utf8) {
-                    exportData = ExportData(content: string, filename: "workout_history.json")
-                }
+                exportData = ExportData(content: history.export(.json), filename: "workout_history.json")
             }
             Button("Export as CSV") {
-                let csv = WorkoutDataManager.shared.exportHistoryAsCSV()
-                exportData = ExportData(content: csv, filename: "workout_history.csv")
+                exportData = ExportData(content: history.export(.csv), filename: "workout_history.csv")
             }
             Button("Cancel", role: .cancel) {}
         } message: {

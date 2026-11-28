@@ -31,9 +31,9 @@ final class ExerciseReplacementViewModel {
 
     // MARK: - Dependencies
 
-    private let aiProviderManager: AIProviderManaging
+    private let workoutAI: WorkoutAI
     private let similarityService: ExerciseSimilarityServicing
-    private let gymProfileManager: GymProfileManaging
+    private let gymProfiles: GymProfiles
     private let exerciseCountProvider: @MainActor () -> Int
     private var userProfile: UserProfile?
 
@@ -53,14 +53,14 @@ final class ExerciseReplacementViewModel {
     // MARK: - Initialization
 
     init(
-        aiProviderManager: AIProviderManaging? = nil,
+        workoutAI: WorkoutAI? = nil,
         similarityService: ExerciseSimilarityServicing? = nil,
-        gymProfileManager: GymProfileManaging? = nil,
+        gymProfiles: GymProfiles? = nil,
         exerciseCountProvider: (@MainActor () -> Int)? = nil
     ) {
-        self.aiProviderManager = aiProviderManager ?? AIProviderManager.shared
+        self.workoutAI = workoutAI ?? DependencyContainer.shared.workoutAI
         self.similarityService = similarityService ?? ExerciseSimilarityService.shared
-        self.gymProfileManager = gymProfileManager ?? GymProfileManager.shared
+        self.gymProfiles = gymProfiles ?? DependencyContainer.shared.gymProfiles
         self.exerciseCountProvider = exerciseCountProvider ?? {
             ExerciseDatabase.shared.exercises.count + CustomExerciseStore.shared.exercises.count
         }
@@ -106,8 +106,8 @@ final class ExerciseReplacementViewModel {
         }
 
         // Get available equipment from gym profile
-        let availableEquipment = gymProfileManager.activeProfile?.availableEquipment ?? Set(Equipment.allCases)
-        let availableMachines = gymProfileManager.activeProfile?.availableMachines ?? Set(SpecificMachine.allCases)
+        let availableEquipment = gymProfiles.active.availableEquipment
+        let availableMachines = gymProfiles.active.availableMachines
 
         similaritySuggestions = similarityService.getReplacementSuggestions(
             for: exercise.exercise,
@@ -128,7 +128,7 @@ final class ExerciseReplacementViewModel {
     /// Request AI to find a replacement exercise
     func requestAIReplacement() async {
         guard let exerciseToReplace = exerciseToReplace,
-              let profile = userProfile,
+              userProfile != nil,
               let workout = currentWorkout else {
             error = "Missing required information for AI replacement"
             showError = true
@@ -139,12 +139,10 @@ final class ExerciseReplacementViewModel {
         error = nil
 
         do {
-            let provider = aiProviderManager.currentProvider
-            let replacement = try await provider.replaceExercise(
-                exercise: exerciseToReplace,
-                profile: profile,
-                reason: replacementNotes.isEmpty ? nil : replacementNotes,
-                currentWorkout: workout
+            let replacement = try await workoutAI.replacement(
+                for: exerciseToReplace,
+                in: workout,
+                reason: replacementNotes
             )
 
             // Notify of successful replacement

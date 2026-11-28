@@ -20,7 +20,7 @@ struct AIConfigurationView: View {
                     ) {
                         providerManager.selectedProviderType = providerType
                         // Reset to default model for new provider
-                        if let defaultModel = providerManager.provider(for: providerType)?.availableModels.first {
+                        if let defaultModel = providerType.models.first {
                             providerManager.selectModel(defaultModel)
                         }
                     }
@@ -37,7 +37,7 @@ struct AIConfigurationView: View {
                     AIProviderDetailView(providerType: providerManager.selectedProviderType)
                 } label: {
                     HStack {
-                        Label("Configure \(providerManager.currentProvider.displayName)", systemImage: "gearshape")
+                        Label("Configure \(providerManager.selectedProviderType.shortName)", systemImage: "gearshape")
                         Spacer()
                         if providerManager.isConfigured {
                             Image(systemName: "checkmark.circle.fill")
@@ -55,12 +55,12 @@ struct AIConfigurationView: View {
                     Picker("Model", selection: Binding(
                         get: { providerManager.selectedModelId },
                         set: { newId in
-                            if let model = providerManager.currentProvider.availableModels.first(where: { $0.id == newId }) {
+                            if let model = providerManager.selectedProviderType.models.first(where: { $0.id == newId }) {
                                 providerManager.selectModel(model)
                             }
                         }
                     )) {
-                        ForEach(providerManager.currentProvider.availableModels) { model in
+                        ForEach(providerManager.selectedProviderType.models) { model in
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(model.displayName)
@@ -178,10 +178,6 @@ struct AIProviderDetailView: View {
     @State private var showingAPIKey = false
     @Environment(\.dismiss) var dismiss
 
-    var provider: AIProvider? {
-        providerManager.provider(for: providerType)
-    }
-
     var hasAPIKey: Bool {
         providerManager.hasAPIKey(for: providerType)
     }
@@ -232,13 +228,11 @@ struct AIProviderDetailView: View {
             } header: {
                 Text("Authentication")
             } footer: {
-                if let provider = provider {
-                    Text(provider.setupInstructions)
-                }
+                Text(providerType.setupInstructions)
             }
 
             // Get API Key Link
-            if let provider = provider, let url = provider.apiKeyURL {
+            if let url = providerType.apiKeyURL {
                 Section {
                     Link(destination: url) {
                         HStack {
@@ -253,7 +247,7 @@ struct AIProviderDetailView: View {
 
             // Available Models
             Section {
-                ForEach(provider?.availableModels ?? []) { model in
+                ForEach(providerType.models) { model in
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(model.displayName)
@@ -300,10 +294,6 @@ struct ProviderAPIKeyInputView: View {
     @Environment(\.dismiss) var dismiss
     @FocusState private var isKeyFieldFocused: Bool
 
-    var provider: AIProvider? {
-        AIProviderManager.shared.provider(for: providerType)
-    }
-
     var body: some View {
         NavigationStack {
             Form {
@@ -318,7 +308,7 @@ struct ProviderAPIKeyInputView: View {
                     Text("Your API key is stored securely and synced via iCloud.")
                 }
 
-                if let provider = provider, let url = provider.apiKeyURL {
+                if let url = providerType.apiKeyURL {
                     Section {
                         Link(destination: url) {
                             HStack {

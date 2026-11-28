@@ -42,9 +42,12 @@ final class ExerciseDetailViewModel {
     /// Next exercise in the group (for navigation)
     @ObservationIgnored let nextExerciseInGroup: WorkoutExercise?
 
+    /// Where sets are logged. nil for pending workouts: nothing is logged.
+    @ObservationIgnored let session: SetLogging.Session?
+
     // MARK: - Dependencies
 
-    @ObservationIgnored private let workoutDataManager: WorkoutDataManaging
+    @ObservationIgnored private let history: WorkoutHistory
     @ObservationIgnored private let appSettings: AppSettingsProviding
 
     // MARK: - Callbacks
@@ -52,11 +55,13 @@ final class ExerciseDetailViewModel {
     /// Called when exercise is updated (with dismissal)
     @ObservationIgnored var onUpdate: ((WorkoutExercise) -> Void)?
 
-    /// Called when exercise is updated without dismissing (for superset navigation)
-    @ObservationIgnored var onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)?
+    /// Called after a set is logged, with the exercise's new state and the follow-ups to carry out
+    @ObservationIgnored var onLogged: ((WorkoutExercise, [SetLogging.FollowUp]) -> Void)?
 
     /// Called to navigate to next exercise in group
-    @ObservationIgnored var onNavigateToNextInGroup: (() -> Void)?
+    /// Moves to the next exercise in the superset, handing over this exercise's current state.
+    /// When nil, the "Next" button only saves and dismisses.
+    @ObservationIgnored var onNavigateToNextInGroup: ((WorkoutExercise) -> Void)?
 
     // MARK: - Computed Properties
 
@@ -81,24 +86,18 @@ final class ExerciseDetailViewModel {
     @ObservationIgnored
     @MainActor
     var exerciseHistory: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] {
-        let history = workoutDataManager.getWorkoutHistory()
-        var sessions: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] = []
+        // Deload sessions are left out for a clearer progression view.
+        history.sessions(of: exercise.exercise.name, limit: 5)
+            .map { (date: $0.date, sets: $0.sets, weightUnit: $0.unit) }
+    }
 
-        for workout in history.reversed() {
-            // Skip deload workouts for clearer progression view
-            if workout.isDeload { continue }
-
-            if let matchingExercise = workout.exercises.first(where: { $0.exercise.name == exercise.exercise.name }) {
-                let completedSets = matchingExercise.sets.filter { $0.isCompleted }
-                if !completedSets.isEmpty, let date = workout.completedAt {
-                    sessions.append((date: date, sets: completedSets, weightUnit: workout.weightUnit))
-                }
-            }
-
-            if sessions.count >= 5 { break }
-        }
-
-        return sessions
+    /// The weight to start this exercise's sets at, in `load.unit`, or nil without history.
+    func suggestedWeight(load: EquipmentLoad) -> Double? {
+        history.suggestedWeight(
+            for: exercise.exercise.name,
+            on: exercise.exercise.equipment,
+            load: load
+        )
     }
 
     /// Navigation title based on context
@@ -114,13 +113,14 @@ final class ExerciseDetailViewModel {
     @MainActor
     init(
         exercise: WorkoutExercise,
+        history: WorkoutHistory,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         showVideosOverride: Bool? = nil,
         showFormTipsOverride: Bool? = nil,
         groupInfo: ExerciseGroupInfo? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
-        workoutDataManager: WorkoutDataManaging? = nil,
+        session: SetLogging.Session? = nil,
         appSettings: AppSettingsProviding? = nil
     ) {
         self.exercise = exercise
@@ -131,7 +131,8 @@ final class ExerciseDetailViewModel {
         self.showFormTipsOverride = showFormTipsOverride
         self.groupInfo = groupInfo
         self.nextExerciseInGroup = nextExerciseInGroup
-        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
+        self.session = session
+        self.history = history
         self.appSettings = appSettings ?? AppSettings.shared
     }
 
@@ -285,36 +286,14 @@ final class ExerciseDetailViewModel {
         exercise.notes = newNotes
     }
 
-    // MARK: - Superset Handling
+    // MARK: - Set Logging
 
-    /// Handle set completion in a superset/circuit context
-    /// Warmup sets do NOT trigger navigation - they're prep work before the superset rotation
-    func handleSupersetSetCompletion(forSetIndex setIndex: Int) {
-        guard groupInfo != nil else { return }
-        guard setIndex >= 0, setIndex < exercise.sets.count else { return }
-
-        let completedSet = exercise.sets[setIndex]
-
-        // Warmup sets don't trigger navigation - user rests and continues with the same exercise
-        if completedSet.setType == .warmup {
-            // Just save the exercise state, don't navigate
-            if let updateWithoutDismiss = onUpdateWithoutDismiss {
-                updateWithoutDismiss(exercise)
-            } else {
-                onUpdate?(exercise)
-            }
-            return
-        }
-
-        // Save current exercise state without dismissing (so navigation works)
-        if let updateWithoutDismiss = onUpdateWithoutDismiss {
-            updateWithoutDismiss(exercise)
-        } else {
-            onUpdate?(exercise)
-        }
-
-        // Navigation and rest timer are handled by the callback
-        onNavigateToNextInGroup?()
+    /// Log what the lifter did to a set, store the new state and hand the follow-ups on
+    func log(_ event: SetLogging.Event, on setID: ExerciseSet.ID) {
+        guard let session else { return }
+        let outcome = SetLogging.log(event, on: setID, of: exercise, in: session)
+        exercise = outcome.exercise
+        onLogged?(outcome.exercise, outcome.followUps)
     }
 
     // MARK: - Actions
@@ -326,8 +305,12 @@ final class ExerciseDetailViewModel {
 
     /// Navigate to next exercise in group (for manual navigation button)
     func navigateToNextInGroup() {
-        onUpdate?(exercise)
-        onNavigateToNextInGroup?()
+        // Calling onUpdate first dismissed the sheet, so the button never navigated.
+        if let navigate = onNavigateToNextInGroup {
+            navigate(exercise)
+        } else {
+            onUpdate?(exercise)
+        }
     }
 
     // MARK: - Helper Methods
@@ -348,31 +331,6 @@ final class ExerciseDetailViewModel {
             .filter { $0.setType != .warmup }
             .count
         return previousWorkingSets + 1
-    }
-
-    /// Check if a set is the last set
-    func isLastSet(index: Int) -> Bool {
-        guard index >= 0, index < exercise.sets.count else { return false }
-        return index == exercise.sets.count - 1
-    }
-
-    /// Whether rest timer should be suppressed for a set
-    /// Note: Warmup sets in supersets still get their rest timer (warmups are prep work, not part of rotation)
-    func suppressRestTimer(for setType: SetType) -> Bool {
-        if !isLiveWorkout || isPendingWorkout {
-            return true
-        }
-        // In supersets, suppress rest timer for working sets (they move to next exercise)
-        // but allow warmup sets to have their rest timer (warmups are done before rotation starts)
-        if isInSuperset && setType != .warmup {
-            return true
-        }
-        return false
-    }
-
-    /// Legacy property for backward compatibility - assumes standard set type
-    var suppressRestTimer: Bool {
-        suppressRestTimer(for: .standard)
     }
 
     // MARK: - Timed Mode Support

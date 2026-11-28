@@ -93,56 +93,44 @@ struct DropSetConfig: Codable, Hashable {
     }
 
     /// Calculate suggested weights for drops based on available equipment
-    /// This ensures drop weights are actual valid weights the user can select
-    func suggestedWeights(startingWeight: Double, equipment: Equipment, exerciseName: String?) -> [Double] {
-        let gymSettings = GymSettings.shared
-        let validWeights = gymSettings.validWeights(for: equipment, exerciseName: exerciseName)
-
-        // Fall back to percentage-based if no valid weights available
-        guard !validWeights.isEmpty else {
+    /// This ensures drop weights are actual loadable weights the user can select
+    func suggestedWeights(startingWeight: Double, on station: EquipmentLoad.Station) -> [Double] {
+        // Fall back to percentage-based if the equipment has no known loadable weights
+        guard station.isConstrained else {
             return suggestedWeights(startingWeight: startingWeight)
         }
 
-        // Snap starting weight to nearest valid weight
-        let snappedStart = gymSettings.roundToValidWeight(startingWeight, for: equipment, exerciseName: exerciseName)
+        let stepSize = Self.dropStepSize(on: station)
+        var current = station.nearest(to: startingWeight)
+        var weights: [Double] = [current]
 
-        // Find the index of snapped starting weight
-        guard let startIndex = validWeights.firstIndex(of: snappedStart) else {
-            // If exact match not found, find closest index
-            let closestIndex = validWeights.enumerated()
-                .min(by: { abs($0.element - snappedStart) < abs($1.element - snappedStart) })?.offset ?? 0
-            return calculateDropsFromIndex(closestIndex, validWeights: validWeights)
-        }
-
-        return calculateDropsFromIndex(startIndex, validWeights: validWeights)
-    }
-
-    /// Calculate drop weights by stepping down through valid weights
-    private func calculateDropsFromIndex(_ startIndex: Int, validWeights: [Double]) -> [Double] {
-        var weights: [Double] = [validWeights[startIndex]]
-
-        // Calculate step size - for larger weight sets, step down more weights per drop
-        // For smaller sets (like limited hotel gym), step 1-2 weights
-        let totalWeights = validWeights.count
-        let stepSize: Int
-        if totalWeights <= 10 {
-            stepSize = 1  // Limited equipment - drop by 1 weight each time
-        } else if totalWeights <= 20 {
-            stepSize = 2  // Medium set - drop by 2 weights
-        } else {
-            stepSize = 3  // Full set - drop by 3 weights for more meaningful drops
-        }
-
-        var currentIndex = startIndex
         for _ in 0..<numberOfDrops {
-            currentIndex = max(0, currentIndex - stepSize)
-            weights.append(validWeights[currentIndex])
+            for _ in 0..<stepSize {
+                guard let lower = station.next(below: current) else { break }
+                current = lower
+            }
+            weights.append(current)
 
             // Stop if we've hit the minimum
-            if currentIndex == 0 { break }
+            if station.next(below: current) == nil { break }
         }
 
         return weights
+    }
+
+    /// How many loadable weights each drop steps down by
+    /// For smaller sets (like limited hotel gym), step 1-2 weights; for full sets, step 3
+    private static func dropStepSize(on station: EquipmentLoad.Station) -> Int {
+        // Only whether there are at most 10, at most 20, or more loadable weights matters
+        var count = 1
+        var weight = station.nearest(to: 0)
+        while count <= 20, let next = station.next(above: weight) {
+            weight = next
+            count += 1
+        }
+        if count <= 10 { return 1 }
+        if count <= 20 { return 2 }
+        return 3
     }
 }
 
@@ -302,19 +290,17 @@ extension ExerciseSet {
         numberOfDrops: Int = 2,
         dropPercentage: Double = 0.2,
         equipment: Equipment,
-        exerciseName: String
+        exerciseName: String,
+        load: EquipmentLoad
     ) -> ExerciseSet {
+        let station = load.on(equipment, exercise: exerciseName)
         var dropConfig = DropSetConfig(numberOfDrops: numberOfDrops, dropPercentage: dropPercentage)
 
         // Pre-populate drops using equipment-aware weight calculation
         for i in 0...(numberOfDrops) {
             let suggestedWeight: Double?
             if let w = weight {
-                let weights = dropConfig.suggestedWeights(
-                    startingWeight: w,
-                    equipment: equipment,
-                    exerciseName: exerciseName
-                )
+                let weights = dropConfig.suggestedWeights(startingWeight: w, on: station)
                 suggestedWeight = weights[safe: i]
             } else {
                 suggestedWeight = nil

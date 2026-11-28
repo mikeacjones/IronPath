@@ -1,6 +1,6 @@
 import Foundation
 
-/// Maintains state across multiple LLM tool calls during agentic workout generation
+/// The workout draft that tool calls build up during an Agent Run
 @Observable
 @MainActor
 final class AgentWorkoutBuilder {
@@ -39,32 +39,26 @@ final class AgentWorkoutBuilder {
     /// User profile for context
     let profile: UserProfile
 
-    /// Weight unit for this workout (derived from active gym profile)
+    /// The Gym Profile this draft is built for
+    let gymProfile: GymProfile
+
+    /// The lifter's Workout History, read by the history tools
+    let history: WorkoutHistory
+
+    /// Weight unit for this workout (derived from the Gym Profile)
     var weightUnit: WeightUnit {
-        GymProfileManager.shared.activeProfile?.preferredWeightUnit ?? .pounds
+        gymProfile.preferredWeightUnit
     }
 
-    // MARK: - Conversation State
-
-    /// Full conversation history for multi-turn
-    private(set) var conversationMessages: [[String: Any]] = []
+    /// Loadable weights for the Gym Profile in this workout's unit
+    var equipmentLoad: EquipmentLoad {
+        EquipmentLoad(profile: gymProfile, unit: weightUnit)
+    }
 
     // MARK: - Progress Tracking
 
-    /// Current agent state
-    private(set) var state: AgentState = .idle
-
     /// Whether the workout has been finalized
     private(set) var isFinalized: Bool = false
-
-    /// Current iteration count
-    private(set) var iterationCount: Int = 0
-
-    /// Maximum allowed iterations (expect 2 rounds: gather context + build workout)
-    let maxIterations: Int = 5
-
-    /// Whether to enable refinement pass after workout is built
-    let enableRefinement: Bool
 
     /// Last tool that was called
     private(set) var lastToolCall: String?
@@ -75,7 +69,8 @@ final class AgentWorkoutBuilder {
     @ObservationIgnored
     private lazy var toolExecutor = AgentToolExecutor(
         builder: self,
-        weightUnit: self.weightUnit
+        weightUnit: self.weightUnit,
+        history: self.history
     )
 
     // MARK: - Initialization
@@ -86,136 +81,36 @@ final class AgentWorkoutBuilder {
         userNotes: String?,
         techniqueOptions: WorkoutGenerationOptions,
         profile: UserProfile,
-        enableRefinement: Bool = false
+        gymProfile: GymProfile,
+        history: WorkoutHistory
     ) {
         self.workoutType = workoutType
         self.targetMuscleGroups = targetMuscleGroups
         self.userNotes = userNotes
         self.techniqueOptions = techniqueOptions
         self.profile = profile
-        self.enableRefinement = enableRefinement
-    }
-
-    // MARK: - State Management
-
-    /// Update agent state
-    func setState(_ newState: AgentState) {
-        self.state = newState
-    }
-
-    /// Increment iteration count
-    func incrementIteration() {
-        iterationCount += 1
-    }
-
-    /// Get current progress info
-    var progress: AgentProgress {
-        AgentProgress(
-            state: state,
-            iteration: iterationCount,
-            maxIterations: maxIterations,
-            exerciseCount: exercises.count,
-            lastToolCall: lastToolCall,
-            message: state.displayName
-        )
-    }
-
-    // MARK: - Conversation Management
-
-    /// Add system message to conversation
-    func addSystemMessage(_ content: String) {
-        conversationMessages.append([
-            "role": "system",
-            "content": content
-        ])
-    }
-
-    /// Add user message to conversation
-    func addUserMessage(_ content: String) {
-        conversationMessages.append([
-            "role": "user",
-            "content": content
-        ])
-    }
-
-    /// Add assistant message to conversation (Anthropic format)
-    func addAssistantMessage(from response: [String: Any]) {
-        // Extract content from response for conversation history
-        if let content = response["content"] {
-            conversationMessages.append([
-                "role": "assistant",
-                "content": content
-            ])
-        }
-    }
-
-    /// Add tool results to conversation (Anthropic format)
-    func addToolResultsMessage(_ results: [ToolResult]) {
-        let toolResultContent = results.map { result -> [String: Any] in
-            [
-                "type": "tool_result",
-                "tool_use_id": result.toolCallId,
-                "content": result.contentAsJSON()
-            ]
-        }
-
-        conversationMessages.append([
-            "role": "user",
-            "content": toolResultContent
-        ])
-
-        // Compact history if it's getting too long (keep system, first user, and recent messages)
-        compactHistoryIfNeeded()
-    }
-
-    /// Compact conversation history to reduce token usage
-    private func compactHistoryIfNeeded() {
-        // Keep conversation under a reasonable size
-        // System message + initial user message + last 6 exchanges (12 messages)
-        let maxMessages = 14
-
-        guard conversationMessages.count > maxMessages else { return }
-
-        // Find system message index
-        let systemIndex = conversationMessages.firstIndex { ($0["role"] as? String) == "system" }
-
-        // Find first user message (the initial prompt)
-        let firstUserIndex = conversationMessages.firstIndex { ($0["role"] as? String) == "user" }
-
-        var newMessages: [[String: Any]] = []
-
-        // Keep system message
-        if let sysIdx = systemIndex {
-            newMessages.append(conversationMessages[sysIdx])
-        }
-
-        // Keep first user message
-        if let userIdx = firstUserIndex, userIdx != systemIndex {
-            newMessages.append(conversationMessages[userIdx])
-        }
-
-        // Keep the most recent messages (last 10)
-        let recentStart = max(newMessages.count, conversationMessages.count - 10)
-        for i in recentStart..<conversationMessages.count {
-            // Avoid duplicating messages we already added
-            let msg = conversationMessages[i]
-            if !newMessages.contains(where: { NSDictionary(dictionary: $0).isEqual(to: msg) }) {
-                newMessages.append(msg)
-            }
-        }
-
-        conversationMessages = newMessages
+        self.gymProfile = gymProfile
+        self.history = history
     }
 
     // MARK: - Tool Execution
 
-    /// Execute a list of tool calls and return results
+    /// Execute a list of tool calls and return one result per call, in order.
+    /// A tool that throws, or an unknown tool, becomes an error result the model can read;
+    /// only cancellation propagates.
     func executeTools(_ toolCalls: [ToolCall]) async throws -> [ToolResult] {
         var results: [ToolResult] = []
 
         for call in toolCalls {
             lastToolCall = call.name
-            let result = try await toolExecutor.execute(call)
+            let result: ToolResult
+            do {
+                result = try await toolExecutor.execute(call)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                result = .error(toolCallId: call.id, message: error.localizedDescription)
+            }
             results.append(result)
 
             // Check if finalize was called
@@ -301,7 +196,8 @@ final class AgentWorkoutBuilder {
             numberOfDrops: numDrops,
             dropPercentage: dropPercentage,
             equipment: exercise.exercise.equipment,
-            exerciseName: exercise.exercise.name
+            exerciseName: exercise.exercise.name,
+            load: equipmentLoad
         )
 
         exercise.sets[lastIndex] = dropSet
@@ -385,7 +281,7 @@ final class AgentWorkoutBuilder {
 
             if let firstSet = exercise.sets.first {
                 if let weight = firstSet.weight, weight > 0 {
-                    summary += ", Weight: \(formatWeight(weight)) \(weightUnit.abbreviation)"
+                    summary += ", Weight: \(equipmentLoad.promptText(weight)) \(weightUnit.abbreviation)"
                 }
                 summary += ", Reps: \(firstSet.targetReps)"
                 summary += ", Rest: \(Int(firstSet.restPeriod))s"
@@ -468,24 +364,27 @@ final class AgentWorkoutBuilder {
         }
 
         // Apply final weight validation
+        let load = equipmentLoad
         var validatedExercises = exercises
         for i in 0..<validatedExercises.count {
-            let equipment = validatedExercises[i].exercise.equipment
-            let exerciseName = validatedExercises[i].exercise.name
+            let station = load.on(
+                validatedExercises[i].exercise.equipment,
+                exercise: validatedExercises[i].exercise.name
+            )
 
             for j in 0..<validatedExercises[i].sets.count {
                 var set = validatedExercises[i].sets[j]
 
                 // Snap weight to valid equipment
                 if let weight = set.weight {
-                    set.weight = snapWeight(weight, for: equipment, exerciseName: exerciseName)
+                    set.weight = station.nearest(to: weight)
                 }
 
                 // Snap drop set weights
                 if var dropConfig = set.dropSetConfig {
                     for k in 0..<dropConfig.drops.count {
                         if let dropWeight = dropConfig.drops[k].targetWeight {
-                            dropConfig.drops[k].targetWeight = snapWeight(dropWeight, for: equipment, exerciseName: exerciseName)
+                            dropConfig.drops[k].targetWeight = station.nearest(to: dropWeight)
                         }
                     }
                     set.dropSetConfig = dropConfig
@@ -503,38 +402,5 @@ final class AgentWorkoutBuilder {
             isDeload: isDeload,
             weightUnit: weightUnit
         )
-    }
-
-    // MARK: - Weight Formatting
-
-    private func formatWeight(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: weightUnit, includeUnit: false)
-    }
-
-    // MARK: - Weight Snapping
-
-    private static let standardKettlebellWeightsLbs: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
-    private static let standardKettlebellWeightsKg: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
-
-    private func snapWeight(_ weight: Double, for equipment: Equipment, exerciseName: String) -> Double {
-        let gymSettings = GymSettings.shared
-
-        switch equipment {
-        case .dumbbells:
-            return gymSettings.roundToValidWeight(weight, for: .dumbbells)
-        case .cables:
-            return gymSettings.roundToValidWeight(weight, for: .cables, exerciseName: exerciseName)
-        case .barbell, .trapBar, .squat, .smithMachine:
-            let increment = weightUnit == .kilograms ? 2.5 : 5.0
-            return (weight / increment).rounded() * increment
-        case .kettlebells:
-            let weights = weightUnit == .kilograms ? Self.standardKettlebellWeightsKg : Self.standardKettlebellWeightsLbs
-            return weights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
-        case .legPress:
-            let increment = weightUnit == .kilograms ? 5.0 : 10.0
-            return (weight / increment).rounded() * increment
-        default:
-            return weight
-        }
     }
 }

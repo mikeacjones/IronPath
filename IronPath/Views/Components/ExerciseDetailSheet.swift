@@ -7,19 +7,20 @@ struct ExerciseDetailSheet: View {
     @State private var viewModel: ExerciseDetailViewModel
     @Environment(DependencyContainer.self) private var dependencies
     @Environment(\.dismiss) var dismiss
-    private let workoutWeightUnit: WeightUnit
+    @Environment(\.equipmentLoad) private var load
 
     /// Tracks whether changes have been saved to prevent double-save
     @State private var hasSaved = false
 
     init(
         exercise: WorkoutExercise,
+        history: WorkoutHistory,
         onUpdate: @escaping (WorkoutExercise) -> Void,
-        onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)? = nil,
+        onLogged: ((WorkoutExercise, [SetLogging.FollowUp]) -> Void)? = nil,
+        session: SetLogging.Session? = nil,
         groupInfo: ExerciseGroupInfo? = nil,
-        onNavigateToNextInGroup: (() -> Void)? = nil,
+        onNavigateToNextInGroup: ((WorkoutExercise) -> Void)? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
-        workoutWeightUnit: WeightUnit? = nil,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         showVideosOverride: Bool? = nil,
@@ -27,18 +28,19 @@ struct ExerciseDetailSheet: View {
     ) {
         let vm = ExerciseDetailViewModel(
             exercise: exercise,
+            history: history,
             isLiveWorkout: isLiveWorkout,
             isPendingWorkout: isPendingWorkout,
             showVideosOverride: showVideosOverride,
             showFormTipsOverride: showFormTipsOverride,
             groupInfo: groupInfo,
-            nextExerciseInGroup: nextExerciseInGroup
+            nextExerciseInGroup: nextExerciseInGroup,
+            session: session
         )
         vm.onUpdate = onUpdate
-        vm.onUpdateWithoutDismiss = onUpdateWithoutDismiss
+        vm.onLogged = onLogged
         vm.onNavigateToNextInGroup = onNavigateToNextInGroup
         _viewModel = State(initialValue: vm)
-        self.workoutWeightUnit = workoutWeightUnit ?? .pounds
     }
 
     var body: some View {
@@ -198,7 +200,10 @@ struct ExerciseDetailSheet: View {
         .padding(.horizontal)
     }
 
+    @ViewBuilder
     private var setsList: some View {
+        // One suggestion per exercise, not per set row.
+        let suggestedWeight = viewModel.suggestedWeight(load: load)
         ForEach(viewModel.exercise.sets) { set in
             // Compute the index dynamically to avoid stale indices after deletion
             let setIndex = viewModel.exercise.sets.firstIndex(where: { $0.id == set.id }) ?? 0
@@ -227,17 +232,15 @@ struct ExerciseDetailSheet: View {
                     onAddedWeightChanged: { changedSetIndex, newWeight in
                         viewModel.propagateAddedWeight(from: changedSetIndex, newWeight: newWeight)
                     },
-                    suppressRestTimer: viewModel.suppressRestTimer(for: set.setType),
-                    isLastSet: viewModel.isLastSet(index: setIndex),
-                    onSetCompleted: (viewModel.isLiveWorkout && viewModel.isInSuperset) ? {
-                        viewModel.handleSupersetSetCompletion(forSetIndex: setIndex)
-                    } : nil,
+                    onLog: { event in
+                        viewModel.log(event, on: set.id)
+                    },
                     isLiveWorkout: viewModel.isLiveWorkout,
                     isPendingWorkout: viewModel.isPendingWorkout,
                     workingSetNumber: viewModel.workingSetNumber(forSetIndex: setIndex),
                     previousSetWeight: viewModel.previousSetWeight(forSetIndex: setIndex),
                     isFirstIncompleteSet: isFirstIncompleteSet(at: setIndex),
-                    weightUnit: workoutWeightUnit
+                    suggestedWeight: suggestedWeight
                 )
 
                 if viewModel.exercise.sets.count > 1 {

@@ -10,54 +10,6 @@ import Foundation
 ///   are `@Observable @MainActor` classes that manage UI state.
 /// - Value-type focused protocols are marked `Sendable` for safe cross-actor use.
 
-// MARK: - Workout Data Managing
-
-/// Protocol for managing workout history and data persistence
-@MainActor
-protocol WorkoutDataManaging: AnyObject, Sendable {
-    /// Save a completed workout to history
-    func saveWorkout(_ workout: Workout)
-
-    /// Get all workout history
-    func getWorkoutHistory() -> [Workout]
-
-    /// Get the most recent workout containing a specific exercise
-    func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool) -> WorkoutExercise?
-
-    /// Get suggested weight for progressive overload
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double?
-
-    /// Get suggested weight with equipment type specified
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double?
-
-    /// Get workout statistics
-    func getWorkoutStats() -> WorkoutStats
-
-    /// Clear all workout history
-    func clearHistory()
-
-    /// Export history as JSON data
-    func exportHistoryAsJSON() -> Data?
-
-    /// Export history as CSV string
-    func exportHistoryAsCSV() -> String
-
-    /// Get workout by ID
-    func getWorkout(byId id: UUID) -> Workout?
-
-    /// Delete a workout by ID
-    func deleteWorkout(byId id: UUID)
-
-    /// Delete multiple workouts by IDs
-    func deleteWorkouts(byIds ids: Set<UUID>)
-
-    /// Update an existing workout in history
-    func updateWorkout(_ workout: Workout)
-
-    /// Detect personal records in a workout
-    func detectWorkoutPRs(in workout: Workout) -> [WorkoutPR]
-}
-
 // MARK: - Active Workout Managing
 
 /// Protocol for managing the currently active workout session
@@ -77,6 +29,11 @@ protocol ActiveWorkoutManaging: AnyObject, Sendable {
 
     /// Update the current workout state
     func updateWorkout(_ workout: Workout)
+
+    /// Removes the saved copy of the active workout so a relaunch does not restore it,
+    /// while keeping the workout in memory (its screen stays up, e.g. for the completion
+    /// summary). Later updates are not persisted. `startWorkout` resumes persistence.
+    func clearPersistedWorkout()
 
     /// Complete and save the current workout
     func completeWorkout() -> Workout?
@@ -115,33 +72,6 @@ protocol APIKeyManaging: Sendable {
 
     /// Clear the stored API key
     func clearAPIKey()
-}
-
-// MARK: - Gym Profile Managing
-
-/// Protocol for managing gym profiles
-@MainActor
-protocol GymProfileManaging: AnyObject, Sendable {
-    /// All stored gym profiles
-    var profiles: [GymProfile] { get }
-
-    /// The ID of the currently active profile
-    var activeProfileId: UUID? { get }
-
-    /// The currently active gym profile
-    var activeProfile: GymProfile? { get }
-
-    /// Add a new gym profile
-    func addProfile(_ profile: GymProfile)
-
-    /// Update an existing gym profile
-    func updateProfile(_ profile: GymProfile)
-
-    /// Delete a gym profile
-    func deleteProfile(_ profile: GymProfile)
-
-    /// Switch to a different gym profile
-    func switchToProfile(_ profile: GymProfile)
 }
 
 // MARK: - Rest Timer Managing
@@ -256,9 +186,6 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
 /// Protocol for managing AI provider access
 @MainActor
 protocol AIProviderManaging: AnyObject, Sendable {
-    /// Get the currently selected provider
-    var currentProvider: AIProvider { get }
-
     /// Check if the current provider is configured
     var isConfigured: Bool { get }
 }
@@ -315,51 +242,6 @@ protocol ExercisePreferenceManaging: AnyObject, Sendable {
 
     /// Generate prompt text for AI to respect exercise preferences
     func generatePreferencePrompt() -> String?
-}
-
-// MARK: - Gym Settings Providing
-
-/// Protocol for accessing gym settings
-@MainActor
-protocol GymSettingsProviding: AnyObject, Sendable {
-    /// The preferred weight unit from the active gym profile
-    var preferredWeightUnit: WeightUnit { get }
-
-    /// Custom cable machine configurations per exercise
-    var cableMachineConfigs: [String: CableMachineConfig] { get }
-
-    /// Get cable config for specific exercise
-    func cableConfig(for exerciseName: String) -> CableMachineConfig
-
-    /// Set cable config for specific exercise
-    func setCableConfig(_ config: CableMachineConfig, for exerciseName: String)
-
-    /// Default available plates
-    var defaultAvailablePlates: [AvailablePlate] { get }
-
-    /// Get available plates for exercise
-    func availablePlates(for exerciseName: String) -> [AvailablePlate]
-
-    /// Set available plates for exercise
-    func setAvailablePlates(_ plates: [AvailablePlate], for exerciseName: String)
-
-    /// Check if exercise has custom plate config
-    func hasCustomPlateConfig(for exerciseName: String) -> Bool
-
-    /// Reset plate config for exercise
-    func resetPlateConfig(for exerciseName: String)
-
-    /// Round weight to nearest valid for equipment
-    func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String?) -> Double
-
-    /// Get valid weights for equipment type
-    func validWeights(for equipment: Equipment, exerciseName: String?) -> [Double]
-
-    /// Get machine weight for exercise
-    func machineWeight(for exerciseName: String, equipment: Equipment) -> Double
-
-    /// Check if exercise is single-sided
-    func isSingleSided(for exerciseName: String) -> Bool
 }
 
 // MARK: - Custom Equipment Storing
@@ -449,18 +331,15 @@ protocol EquipmentManaging: AnyObject, Sendable {
 
 // MARK: - Default Conformances
 
-extension WorkoutDataManager: WorkoutDataManaging {}
 extension ActiveWorkoutManager: ActiveWorkoutManaging {}
 extension PendingWorkoutManager: PendingWorkoutManaging {}
 extension APIKeyManager: APIKeyManaging {}
-extension GymProfileManager: GymProfileManaging {}
 extension RestTimerManager: RestTimerManaging {}
 extension ExerciseTimerManager: ExerciseTimerManaging {}
 extension AIProviderManager: AIProviderManaging {}
 extension ExerciseSimilarityService: ExerciseSimilarityServicing {}
 extension AppSettings: AppSettingsProviding {}
 extension ExercisePreferenceManager: ExercisePreferenceManaging {}
-extension GymSettings: GymSettingsProviding {}
 extension EquipmentManager: EquipmentManaging {}
 extension CustomEquipmentStore: CustomEquipmentStoring {}
 extension CustomExerciseStore: CustomExerciseStoring {}

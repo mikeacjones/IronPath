@@ -15,7 +15,7 @@ final class GymProfileUnitConversionTests: XCTestCase {
             selectedBarWeight: 45
         )
 
-        profile.convertEquipmentWeights(from: .pounds, to: .kilograms)
+        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
 
         XCTAssertEqual(profile.preferredWeightUnit, .kilograms)
         XCTAssertEqual(profile.selectedBarWeight, 20)

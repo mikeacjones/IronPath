@@ -3,7 +3,24 @@ import SwiftUI
 // MARK: - History View
 
 struct HistoryView: View {
-    @State private var viewModel = HistoryViewModel()
+    @Environment(WorkoutHistory.self) private var history
+
+    var body: some View {
+        HistoryContent(history: history)
+    }
+}
+
+/// Builds the view model once from the environment's history; `HistoryView` cannot read the
+/// environment in its own initializer.
+private struct HistoryContent: View {
+    @Environment(\.equipmentLoad) private var load
+    @State private var viewModel: HistoryViewModel
+    private let history: WorkoutHistory
+
+    init(history: WorkoutHistory) {
+        self.history = history
+        _viewModel = State(initialValue: HistoryViewModel(history: history))
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,7 +37,7 @@ struct HistoryView: View {
                     }
 
                     if viewModel.hasWorkouts {
-                        WorkoutStatsSummaryView(stats: viewModel.stats, weightUnit: viewModel.statsWeightUnit)
+                        WorkoutStatsSummaryView(stats: viewModel.stats(in: load.unit), weightUnit: load.unit)
                             .padding(.horizontal)
                     }
 
@@ -36,6 +53,7 @@ struct HistoryView: View {
                         } label: {
                             Label("Add Workout", systemImage: "plus")
                         }
+                        .accessibilityIdentifier("add_historical_workout_button")
 
                         Button {
                             viewModel.showingImportWizard = true
@@ -49,20 +67,10 @@ struct HistoryView: View {
                 }
             }
             .navigationDestination(item: $viewModel.selectedWorkout) { workout in
-                WorkoutHistoryDetailView(
-                    workout: workout,
-                    onDelete: {
-                        viewModel.handleWorkoutDeletion(workout)
-                    },
-                    onUpdate: { updatedWorkout in
-                        viewModel.handleWorkoutUpdate(updatedWorkout)
-                    }
-                )
+                WorkoutHistoryDetailView(workout: workout, history: history)
             }
             .sheet(isPresented: $viewModel.showingAddWorkout) {
-                AddHistoricalWorkoutView {
-                    viewModel.loadWorkouts()
-                }
+                HistoricalWorkoutEditor()
             }
             .sheet(isPresented: $viewModel.showingImportWizard) {
                 ImportWizardView()
@@ -76,9 +84,6 @@ struct HistoryView: View {
                 }
             } message: { workout in
                 Text("Are you sure you want to delete \"\(workout.name)\"? This action cannot be undone.")
-            }
-            .onAppear {
-                viewModel.loadWorkouts()
             }
         }
     }

@@ -34,8 +34,8 @@ final class ImportTests: XCTestCase {
     }
 
     func testImportManagerAppliesParsedMultiplierToWorkoutExercise() async throws {
-        let mockWorkoutDataManager = MockWorkoutDataManager()
-        let importManager = ImportManager(workoutDataManager: mockWorkoutDataManager)
+        let history = WorkoutHistory.inMemory()
+        let importManager = ImportManager(history: history)
         let parsedWorkout = ParsedWorkout(
             date: Date(timeIntervalSince1970: 1_700_000_000),
             name: "Imported Workout",
@@ -58,6 +58,6 @@ final class ImportTests: XCTestCase {
         let result = try await importManager.importWorkouts(session)
 
         XCTAssertEqual(result.successCount, 1)
-        XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.first?.exercises.first?.exercise.multiplier, 2)
+        XCTAssertEqual(history.workouts.first?.exercises.first?.exercise.multiplier, 2)
     }
 }

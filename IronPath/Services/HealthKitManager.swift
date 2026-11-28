@@ -115,10 +115,11 @@ class HealthKitManager {
     /// Create a workout summary string for Claude to estimate calories
     func createWorkoutSummaryForCalorieEstimation(workout: Workout, userProfile: UserProfile?) -> String {
         let weightUnit = workout.weightUnit
+        let load = EquipmentLoad(profile: .defaultProfile, unit: weightUnit)
 
         var summary = "Strength training workout summary:\n"
         summary += "- Duration: \(Int((workout.duration ?? 0) / 60)) minutes\n"
-        summary += "- Total volume: \(weightUnit.format(workout.totalVolume))\n"
+        summary += "- Total volume: \(load.promptText(workout.totalVolume)) \(weightUnit.abbreviation)\n"
         summary += "- Number of exercises: \(workout.exercises.count)\n"
 
         if workout.isDeload {
@@ -134,7 +135,7 @@ class HealthKitManager {
 
             summary += "- \(exercise.exercise.name): \(completedSets.count) sets, \(totalReps) total reps"
             if avgWeight > 0 {
-                summary += ", avg weight: \(weightUnit.format(avgWeight))"
+                summary += ", avg weight: \(load.promptText(avgWeight)) \(weightUnit.abbreviation)"
             }
             summary += "\n"
         }

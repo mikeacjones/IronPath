@@ -9,7 +9,7 @@ struct IronPathApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootContent(dependencies: dependencyContainer)
                 .environment(appState)
                 .environment(dependencyContainer)
                 .environment(\.dependencyContainer, dependencyContainer)
@@ -23,8 +23,23 @@ struct IronPathApp: App {
                     if newPhase == .inactive || newPhase == .background {
                         ActiveWorkoutManager.shared.forceSave()
                     }
+                    if newPhase == .active {
+                        Task { await CloudSyncManager.shared.syncWorkoutHistory() }
+                    }
                 }
         }
+    }
+}
+
+/// The app's content with the Gym Profiles and the unit in effect installed.
+/// Reads the active workout in its own body so the unit follows workout start and finish.
+private struct RootContent: View {
+    let dependencies: DependencyContainer
+
+    var body: some View {
+        ContentView()
+            .environment(dependencies.workoutHistory)
+            .gymProfiles(dependencies.gymProfiles, workout: dependencies.activeWorkoutManager.activeWorkout)
     }
 }
 

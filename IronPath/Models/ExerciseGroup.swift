@@ -169,6 +169,31 @@ extension Workout {
         }
     }
 
+    /// The next exercise in the group of `exerciseId`, in group order and wrapping around, that still
+    /// has incomplete sets. `wrapsAround` is true when reaching it completes a round.
+    /// nil when the exercise is not grouped or every other exercise in the group is complete.
+    func nextInGroup(after exerciseId: UUID) -> (exercise: WorkoutExercise, wrapsAround: Bool)? {
+        guard let group = group(for: exerciseId),
+              let currentPosition = group.position(of: exerciseId) else {
+            return nil
+        }
+
+        let exerciseCount = group.exerciseCount
+        guard exerciseCount > 1 else { return nil }
+
+        for offset in 1..<exerciseCount {
+            let candidatePosition = (currentPosition + offset) % exerciseCount
+            guard candidatePosition < group.exerciseIds.count else { continue }
+            let candidateId = group.exerciseIds[candidatePosition]
+
+            if let candidate = exercises.first(where: { $0.id == candidateId }),
+               candidate.sets.contains(where: { !$0.isCompleted }) {
+                return (candidate, candidatePosition <= currentPosition)
+            }
+        }
+        return nil
+    }
+
     /// Check if an exercise is grouped
     func isGrouped(_ exerciseId: UUID) -> Bool {
         exerciseGroups?.contains { $0.contains(exerciseId: exerciseId) } ?? false
