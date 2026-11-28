@@ -1,6 +1,6 @@
 import Foundation
 
-/// Maintains state across multiple LLM tool calls during agentic workout generation
+/// The workout draft that tool calls build up during an Agent Run
 @Observable
 @MainActor
 final class AgentWorkoutBuilder {
@@ -39,37 +39,27 @@ final class AgentWorkoutBuilder {
     /// User profile for context
     let profile: UserProfile
 
-    /// Weight unit for this workout (derived from active gym profile)
+    /// The Gym Profile this draft is built for; the active one when not given
+    private let gymProfile: GymProfile?
+
+    private var effectiveGymProfile: GymProfile? {
+        gymProfile ?? GymProfileManager.shared.activeProfile
+    }
+
+    /// Weight unit for this workout (derived from the Gym Profile)
     var weightUnit: WeightUnit {
-        GymProfileManager.shared.activeProfile?.preferredWeightUnit ?? .pounds
+        effectiveGymProfile?.preferredWeightUnit ?? .pounds
     }
 
-    /// Loadable weights for the active gym profile in this workout's unit
+    /// Loadable weights for the Gym Profile in this workout's unit
     var equipmentLoad: EquipmentLoad {
-        EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
+        EquipmentLoad(profile: effectiveGymProfile ?? .defaultProfile, unit: weightUnit)
     }
-
-    // MARK: - Conversation State
-
-    /// Full conversation history for multi-turn
-    private(set) var conversationMessages: [[String: Any]] = []
 
     // MARK: - Progress Tracking
 
-    /// Current agent state
-    private(set) var state: AgentState = .idle
-
     /// Whether the workout has been finalized
     private(set) var isFinalized: Bool = false
-
-    /// Current iteration count
-    private(set) var iterationCount: Int = 0
-
-    /// Maximum allowed iterations (expect 2 rounds: gather context + build workout)
-    let maxIterations: Int = 5
-
-    /// Whether to enable refinement pass after workout is built
-    let enableRefinement: Bool
 
     /// Last tool that was called
     private(set) var lastToolCall: String?
@@ -91,136 +81,34 @@ final class AgentWorkoutBuilder {
         userNotes: String?,
         techniqueOptions: WorkoutGenerationOptions,
         profile: UserProfile,
-        enableRefinement: Bool = false
+        gymProfile: GymProfile? = nil
     ) {
         self.workoutType = workoutType
         self.targetMuscleGroups = targetMuscleGroups
         self.userNotes = userNotes
         self.techniqueOptions = techniqueOptions
         self.profile = profile
-        self.enableRefinement = enableRefinement
-    }
-
-    // MARK: - State Management
-
-    /// Update agent state
-    func setState(_ newState: AgentState) {
-        self.state = newState
-    }
-
-    /// Increment iteration count
-    func incrementIteration() {
-        iterationCount += 1
-    }
-
-    /// Get current progress info
-    var progress: AgentProgress {
-        AgentProgress(
-            state: state,
-            iteration: iterationCount,
-            maxIterations: maxIterations,
-            exerciseCount: exercises.count,
-            lastToolCall: lastToolCall,
-            message: state.displayName
-        )
-    }
-
-    // MARK: - Conversation Management
-
-    /// Add system message to conversation
-    func addSystemMessage(_ content: String) {
-        conversationMessages.append([
-            "role": "system",
-            "content": content
-        ])
-    }
-
-    /// Add user message to conversation
-    func addUserMessage(_ content: String) {
-        conversationMessages.append([
-            "role": "user",
-            "content": content
-        ])
-    }
-
-    /// Add assistant message to conversation (Anthropic format)
-    func addAssistantMessage(from response: [String: Any]) {
-        // Extract content from response for conversation history
-        if let content = response["content"] {
-            conversationMessages.append([
-                "role": "assistant",
-                "content": content
-            ])
-        }
-    }
-
-    /// Add tool results to conversation (Anthropic format)
-    func addToolResultsMessage(_ results: [ToolResult]) {
-        let toolResultContent = results.map { result -> [String: Any] in
-            [
-                "type": "tool_result",
-                "tool_use_id": result.toolCallId,
-                "content": result.contentAsJSON()
-            ]
-        }
-
-        conversationMessages.append([
-            "role": "user",
-            "content": toolResultContent
-        ])
-
-        // Compact history if it's getting too long (keep system, first user, and recent messages)
-        compactHistoryIfNeeded()
-    }
-
-    /// Compact conversation history to reduce token usage
-    private func compactHistoryIfNeeded() {
-        // Keep conversation under a reasonable size
-        // System message + initial user message + last 6 exchanges (12 messages)
-        let maxMessages = 14
-
-        guard conversationMessages.count > maxMessages else { return }
-
-        // Find system message index
-        let systemIndex = conversationMessages.firstIndex { ($0["role"] as? String) == "system" }
-
-        // Find first user message (the initial prompt)
-        let firstUserIndex = conversationMessages.firstIndex { ($0["role"] as? String) == "user" }
-
-        var newMessages: [[String: Any]] = []
-
-        // Keep system message
-        if let sysIdx = systemIndex {
-            newMessages.append(conversationMessages[sysIdx])
-        }
-
-        // Keep first user message
-        if let userIdx = firstUserIndex, userIdx != systemIndex {
-            newMessages.append(conversationMessages[userIdx])
-        }
-
-        // Keep the most recent messages (last 10)
-        let recentStart = max(newMessages.count, conversationMessages.count - 10)
-        for i in recentStart..<conversationMessages.count {
-            // Avoid duplicating messages we already added
-            let msg = conversationMessages[i]
-            if !newMessages.contains(where: { NSDictionary(dictionary: $0).isEqual(to: msg) }) {
-                newMessages.append(msg)
-            }
-        }
-
-        conversationMessages = newMessages
+        self.gymProfile = gymProfile
     }
 
     // MARK: - Tool Execution
 
-    /// Execute a list of tool calls and return results
+    /// Execute a list of tool calls and return one result per call, in order.
+    /// A tool that throws, or an unknown tool, becomes an error result the model can read;
+    /// only cancellation propagates.
     func executeTools(_ toolCalls: [ToolCall]) async throws -> [ToolResult] {
         var results: [ToolResult] = []
 
         for call in toolCalls {
             lastToolCall = call.name
-            let result = try await toolExecutor.execute(call)
+            let result: ToolResult
+            do {
+                result = try await toolExecutor.execute(call)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                result = .error(toolCallId: call.id, message: error.localizedDescription)
+            }
             results.append(result)
 
             // Check if finalize was called

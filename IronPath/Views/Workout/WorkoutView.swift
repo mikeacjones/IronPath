@@ -138,99 +138,31 @@ struct WorkoutView: View {
 
     /// Auto-generate a workout - LLM decides the type based on split and history
     private func autoGenerateWorkout() {
-        guard let profile = appState.userProfile else {
-            errorMessage = "Please complete onboarding first"
-            showError = true
-            return
-        }
-
-        guard dependencies.aiProviderManager.isConfigured else {
-            errorMessage = "Please configure your AI provider in the Profile tab before generating workouts"
-            showError = true
-            return
-        }
-
-        isGeneratingWorkout = true
-
-        // Build context notes based on training style
-        let trainingStyle = profile.workoutPreferences.trainingStyle
-        let styleNotes = "Training style: \(trainingStyle.rawValue)"
-
-        // Apply global technique settings from profile
-        let effectiveOptions = WorkoutGenerationOptions().applying(globalSettings: profile.workoutPreferences.advancedTechniqueSettings)
-
-        let aiProvider = dependencies.aiProviderManager.currentProvider
-        let pendingManager = dependencies.pendingWorkoutManager
-
-        Task {
-            do {
-                // Create agentic builder - no specific workout type, LLM decides
-                let builder = AgentWorkoutBuilder(
-                    workoutType: nil,
-                    targetMuscleGroups: nil,
-                    userNotes: styleNotes,
-                    techniqueOptions: effectiveOptions,
-                    profile: profile
-                )
-
-                let workout = try await aiProvider.generateWorkoutAgentic(
-                    builder: builder,
-                    progressCallback: nil  // Could add progress UI later
-                )
-
-                await MainActor.run {
-                    (pendingManager as? PendingWorkoutManager)?.pendingWorkout = workout
-                    isGeneratingWorkout = false
-                }
-            } catch {
-                await MainActor.run {
-                    errorMessage = error.localizedDescription
-                    showError = true
-                    isGeneratingWorkout = false
-                }
-            }
-        }
+        generate(.lifterDecides)
     }
 
     private func generateWorkout(workoutType: WorkoutType, notes: String, isDeload: Bool = false, options: WorkoutGenerationOptions = WorkoutGenerationOptions()) {
-        guard let profile = appState.userProfile else {
-            errorMessage = "Please complete onboarding first"
-            showError = true
-            return
-        }
+        generate(.type(workoutType, notes: notes, isDeload: isDeload, techniques: options))
+    }
 
-        guard dependencies.aiProviderManager.isConfigured else {
-            errorMessage = "Please configure your AI provider in the Profile tab before generating workouts"
-            showError = true
-            return
-        }
-
+    private func generate(_ request: WorkoutRequest) {
         isGeneratingWorkout = true
 
-        let aiProvider = dependencies.aiProviderManager.currentProvider
+        let workoutAI = dependencies.workoutAI
         let pendingManager = dependencies.pendingWorkoutManager
 
         Task {
             do {
-                // Create agentic builder
-                let builder = AgentWorkoutBuilder(
-                    workoutType: workoutType.rawValue,
-                    targetMuscleGroups: workoutType.targetMuscleGroups,
-                    userNotes: notes.isEmpty ? nil : notes,
-                    techniqueOptions: options,
-                    profile: profile
-                )
-
-                var workout = try await aiProvider.generateWorkoutAgentic(
-                    builder: builder,
-                    progressCallback: nil  // Could add progress UI later
-                )
-                workout.isDeload = isDeload
+                let workout = try await workoutAI.generateWorkout(request)
 
                 await MainActor.run {
                     (pendingManager as? PendingWorkoutManager)?.pendingWorkout = workout
                     isGeneratingWorkout = false
                     showWorkoutSetup = false
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    isGeneratingWorkout = false
                 }
             } catch {
                 await MainActor.run {

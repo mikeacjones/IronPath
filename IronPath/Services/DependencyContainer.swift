@@ -34,6 +34,9 @@ final class DependencyContainer {
     /// AI provider management
     let aiProviderManager: AIProviderManaging
 
+    /// Workout generation with the lifter's AI model
+    let workoutAI: WorkoutAI
+
     /// Exercise similarity calculations
     let similarityService: ExerciseSimilarityServicing
 
@@ -75,6 +78,7 @@ final class DependencyContainer {
         self.exerciseTimerManager = ExerciseTimerManager.shared
         self.gymProfileManager = GymProfileManager.shared
         self.aiProviderManager = AIProviderManager.shared
+        self.workoutAI = WorkoutAI()
         self.similarityService = ExerciseSimilarityService.shared
         self.exercisePreferenceManager = ExercisePreferenceManager.shared
         self.appSettings = AppSettings.shared
@@ -105,7 +109,8 @@ final class DependencyContainer {
         customExerciseStore: CustomExerciseStoring,
         exerciseDatabase: ExerciseDatabaseProviding,
         exerciseMatcher: ExerciseMatching,
-        importManager: ImportManaging
+        importManager: ImportManaging,
+        workoutAI: WorkoutAI? = nil
     ) {
         self.workoutDataManager = workoutDataManager
         self.activeWorkoutManager = activeWorkoutManager
@@ -114,6 +119,7 @@ final class DependencyContainer {
         self.exerciseTimerManager = exerciseTimerManager
         self.gymProfileManager = gymProfileManager
         self.aiProviderManager = aiProviderManager
+        self.workoutAI = workoutAI ?? WorkoutAI()
         self.similarityService = similarityService
         self.exercisePreferenceManager = exercisePreferenceManager
         self.appSettings = appSettings

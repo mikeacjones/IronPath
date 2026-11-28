@@ -55,7 +55,6 @@ struct ToolResult {
 
 /// Errors that can occur during agentic workout generation
 enum AgentError: LocalizedError {
-    case maxIterationsExceeded(Int)
     case unknownTool(String)
     case invalidToolInput(tool: String, reason: String)
     case workoutNotFinalized
@@ -65,12 +64,9 @@ enum AgentError: LocalizedError {
     case networkError(Error)
     case parseError(String)
     case unexpectedResponse(String)
-    case totalTimeoutExceeded
 
     var errorDescription: String? {
         switch self {
-        case .maxIterationsExceeded(let count):
-            return "Workout generation exceeded maximum iterations (\(count))"
         case .unknownTool(let name):
             return "Unknown tool: \(name)"
         case .invalidToolInput(let tool, let reason):
@@ -89,8 +85,6 @@ enum AgentError: LocalizedError {
             return "Failed to parse response: \(detail)"
         case .unexpectedResponse(let detail):
             return "Unexpected response from LLM: \(detail)"
-        case .totalTimeoutExceeded:
-            return "Workout generation timed out"
         }
     }
 }

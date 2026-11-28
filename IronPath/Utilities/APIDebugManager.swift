@@ -1,7 +1,7 @@
 import Foundation
 
 /// Represents a single API request/response log entry
-struct APILogEntry: Identifiable, Codable {
+nonisolated struct APILogEntry: Identifiable, Codable, Sendable {
     let id: UUID
     let timestamp: Date
     let endpoint: String

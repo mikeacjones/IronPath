@@ -275,7 +275,6 @@ final class MockAIProvider: AIProvider {
     var apiKeyURL: URL? = nil
     var setupInstructions = "Mock setup"
 
-    var generatedWorkout: Workout?
     var replacementExercise: WorkoutExercise?
     var shouldThrow = false
 
@@ -303,14 +302,6 @@ final class MockAIProvider: AIProvider {
 
     func estimateCaloriesBurned(workoutSummary: String) async throws -> Int {
         return 300
-    }
-
-    func generateWorkoutAgentic(
-        builder: AgentWorkoutBuilder,
-        progressCallback: ((AgentProgress) -> Void)?
-    ) async throws -> Workout {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return generatedWorkout ?? Workout(name: "Mock Workout")
     }
 
     func generateWorkoutSummary(

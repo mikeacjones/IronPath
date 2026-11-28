@@ -24,5 +24,6 @@
 
 | Directory | What | When to read |
 | --------- | ---- | ------------ |
-| `AIProviders/` | AI workout generation (Claude, OpenAI) | AI features, prompt engineering |
+| `AgentRun/` | Workout generation loop over a model transport (WorkoutAI) | Agent Run behavior, provider wire formats |
+| `AIProviders/` | AI providers (Claude, OpenAI), agent tools and prompts | AI features, prompt engineering |
 | `Import/` | Workout import from external sources | Import feature |
