@@ -226,12 +226,6 @@ final class CloudSyncManager {
         return []
     }
 
-    /// Force fetch workout history from CloudKit (useful after reinstall)
-    func fetchWorkoutHistorySync() async -> [Workout] {
-        await fetchWorkoutHistoryFromCloud()
-        return loadWorkoutHistory()
-    }
-
     private func saveWorkoutHistoryToCloud(_ data: Data) async {
         let recordID = CKRecord.ID(recordName: "workout_history_v1")
         let record = CKRecord(recordType: RecordTypes.workoutHistory, recordID: recordID)
@@ -510,17 +504,6 @@ final class CloudSyncManager {
         UserDefaults.standard.removeObject(forKey: "anthropic_api_key")
         kvStore.removeObject(forKey: KVKeys.apiKey)
         kvStore.synchronize()
-    }
-
-    // MARK: - Force Sync
-
-    func forceSync() {
-        if isICloudAvailable {
-            kvStore.synchronize()
-        }
-        Task {
-            await fetchCloudKitData()
-        }
     }
 
     // MARK: - Clear All Data

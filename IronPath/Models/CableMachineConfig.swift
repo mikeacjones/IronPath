@@ -235,41 +235,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return nil
     }
 
-    /// Get detailed pin info including which tier and any free weight
-    func pinInfo(for weight: Double) -> (pinNumber: Int, tierDescription: String, freeWeight: Double)? {
-        guard weight > 0 else { return nil }
-
-        // Get the weight breakdown
-        guard let breakdown = weightBreakdown(for: weight) else {
-            return nil
-        }
-
-        // Handle case where pin weight is 0 (only free weights used)
-        if breakdown.pinWeight == 0 {
-            return (0, "No pin (free weights only)", breakdown.freeWeight)
-        }
-
-        // Now find the tier info for the stack weight
-        var currentWeight: Double = 0
-        var plateNumber = 0
-        var platesInCurrentTier = 0
-
-        for tier in plateTiers {
-            for plateInTier in 0..<tier.plateCount {
-                plateNumber += 1
-                platesInCurrentTier = plateInTier + 1
-                currentWeight += tier.plateWeight
-                if abs(currentWeight - breakdown.pinWeight) < 0.01 {
-                    let tierDesc = "Plate \(platesInCurrentTier) of \(tier.plateCount) @ \(formatWeight(tier.plateWeight))lb"
-                    return (plateNumber, tierDesc, breakdown.freeWeight)
-                }
-            }
-            platesInCurrentTier = 0
-        }
-
-        return nil
-    }
-
     private func formatWeight(_ w: Double) -> String {
         WeightConverter.format(w, unit: .pounds, includeUnit: false)
     }

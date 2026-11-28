@@ -30,18 +30,6 @@ protocol AIProvider {
     /// Instructions for setting up this provider
     var setupInstructions: String { get }
 
-    /// Generate a workout using this provider
-    func generateWorkout(
-        profile: UserProfile,
-        targetMuscleGroups: Set<MuscleGroup>?,
-        workoutHistory: [Workout],
-        workoutType: String?,
-        userNotes: String?,
-        isDeload: Bool,
-        allowDeloadRecommendation: Bool,
-        techniqueOptions: WorkoutGenerationOptions
-    ) async throws -> Workout
-
     /// Replace an exercise in a workout
     func replaceExercise(
         exercise: WorkoutExercise,
@@ -49,9 +37,6 @@ protocol AIProvider {
         reason: String?,
         currentWorkout: Workout
     ) async throws -> WorkoutExercise
-
-    /// Get form tips for an exercise
-    func getFormTips(exercise: Exercise, userLevel: FitnessLevel) async throws -> String
 
     /// Generate a custom exercise from a description
     func generateCustomExercise(

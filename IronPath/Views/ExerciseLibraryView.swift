@@ -188,7 +188,6 @@ struct ExerciseRowView: View {
 struct ExerciseLibraryDetailView: View {
     let exercise: Exercise
     @Environment(\.dismiss) var dismiss
-    @State private var gymSettings = GymSettings.shared
 
     var body: some View {
         NavigationStack {

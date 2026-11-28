@@ -168,11 +168,6 @@ class WorkoutDataManager {
         return durations.reduce(0, +) / Double(durations.count)
     }
 
-    /// Clear all workout history (for testing/reset)
-    func clearHistory() {
-        UserDefaults.standard.removeObject(forKey: workoutHistoryKey)
-    }
-
     /// Export all workout history as JSON
     func exportHistoryAsJSON() -> Data? {
         let history = getWorkoutHistory()

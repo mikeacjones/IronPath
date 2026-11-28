@@ -84,25 +84,6 @@ struct WeightConverter {
 
     // MARK: - Rounding
 
-    /// Round a weight to the nearest common increment for its unit
-    /// - Parameters:
-    ///   - weight: The weight to round
-    ///   - unit: The unit of the weight
-    /// - Returns: Rounded weight value
-    static func roundToNearestIncrement(_ weight: Double, unit: WeightUnit) -> Double {
-        let increment: Double
-        switch unit {
-        case .pounds:
-            // Round to nearest 2.5 lbs for < 50, 5 lbs for >= 50
-            increment = weight < 50 ? 2.5 : 5.0
-        case .kilograms:
-            // Round to nearest 1.25 kg for < 20, 2.5 kg for >= 20
-            increment = weight < 20 ? 1.25 : 2.5
-        }
-
-        return (weight / increment).rounded() * increment
-    }
-
     /// Round a weight to a specific increment
     /// - Parameters:
     ///   - weight: The weight to round

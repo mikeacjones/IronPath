@@ -77,68 +77,6 @@ class OpenAIProvider: AIProvider {
 
     // MARK: - AIProvider Methods
 
-    func generateWorkout(
-        profile: UserProfile,
-        targetMuscleGroups: Set<MuscleGroup>?,
-        workoutHistory: [Workout],
-        workoutType: String?,
-        userNotes: String?,
-        isDeload: Bool,
-        allowDeloadRecommendation: Bool,
-        techniqueOptions: WorkoutGenerationOptions
-    ) async throws -> Workout {
-        // Get available equipment
-        let availableEquipment: Set<Equipment>
-        if let gymProfile = GymProfileManager.shared.activeProfile {
-            availableEquipment = gymProfile.availableEquipment
-        } else {
-            availableEquipment = profile.availableEquipment
-        }
-
-        // Determine target muscles
-        let targetMuscles: Set<MuscleGroup>
-        if let specified = targetMuscleGroups, !specified.isEmpty {
-            targetMuscles = specified
-        } else if let workoutType = workoutType, let type = WorkoutType(rawValue: workoutType) {
-            targetMuscles = type.targetMuscleGroups
-        } else {
-            targetMuscles = Set(MuscleGroup.allCases)
-        }
-
-        // Get available exercises formatted for prompt
-        let availableExercises = AIProviderHelpers.getAvailableExercisesPrompt(
-            muscleGroups: targetMuscles,
-            availableEquipment: availableEquipment,
-            workoutHistory: workoutHistory
-        )
-
-        let systemPrompt = AIProviderHelpers.buildWorkoutSystemPrompt(
-            profile: profile,
-            isDeload: isDeload,
-            allowDeloadRecommendation: allowDeloadRecommendation,
-            techniqueOptions: techniqueOptions
-        )
-
-        let userPrompt = AIProviderHelpers.buildWorkoutUserPrompt(
-            workoutType: workoutType,
-            targetMuscleGroups: targetMuscles,
-            userNotes: userNotes,
-            workoutHistory: workoutHistory,
-            isDeload: isDeload,
-            allowDeloadRecommendation: allowDeloadRecommendation,
-            availableExercises: availableExercises,
-            techniqueOptions: techniqueOptions,
-            profile: profile
-        )
-
-        let response = try await sendChatRequest(
-            systemPrompt: systemPrompt,
-            userPrompt: userPrompt
-        )
-
-        return try AIProviderHelpers.parseWorkoutResponse(response, prompt: userPrompt, profile: profile)
-    }
-
     func replaceExercise(
         exercise: WorkoutExercise,
         profile: UserProfile,
@@ -174,17 +112,6 @@ class OpenAIProvider: AIProvider {
         )
 
         return try AIProviderHelpers.parseExerciseReplacementResponse(response, originalExercise: exercise)
-    }
-
-    func getFormTips(exercise: Exercise, userLevel: FitnessLevel) async throws -> String {
-        let prompt = AIProviderHelpers.buildFormTipsPrompt(exercise: exercise, userLevel: userLevel)
-
-        let response = try await sendChatRequest(
-            systemPrompt: "You are an experienced personal trainer providing form guidance. Be concise and practical.",
-            userPrompt: prompt
-        )
-
-        return response
     }
 
     func generateCustomExercise(

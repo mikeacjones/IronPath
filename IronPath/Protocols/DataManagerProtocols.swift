@@ -33,9 +33,6 @@ protocol WorkoutDataManaging: AnyObject, Sendable {
     /// Get workout statistics
     func getWorkoutStats() -> WorkoutStats
 
-    /// Clear all workout history
-    func clearHistory()
-
     /// Export history as JSON data
     func exportHistoryAsJSON() -> Data?
 

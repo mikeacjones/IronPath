@@ -136,35 +136,3 @@ struct AgentProgress {
         return Double(iteration) / Double(maxIterations)
     }
 }
-
-// MARK: - Conversation Message Types
-
-/// Types of messages in the agent conversation
-enum AgentMessageRole: String {
-    case system
-    case user
-    case assistant
-    case toolResult = "tool_result"
-}
-
-/// A message in the agent conversation
-struct AgentMessage {
-    let role: AgentMessageRole
-    let content: Any  // String or array of tool results
-    let toolCalls: [ToolCall]?
-
-    /// Create a system message
-    static func system(_ content: String) -> AgentMessage {
-        AgentMessage(role: .system, content: content, toolCalls: nil)
-    }
-
-    /// Create a user message
-    static func user(_ content: String) -> AgentMessage {
-        AgentMessage(role: .user, content: content, toolCalls: nil)
-    }
-
-    /// Create an assistant message with optional tool calls
-    static func assistant(_ content: String, toolCalls: [ToolCall]? = nil) -> AgentMessage {
-        AgentMessage(role: .assistant, content: content, toolCalls: toolCalls)
-    }
-}
