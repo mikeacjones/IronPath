@@ -13,12 +13,12 @@ import OSLog
 /// Every mutation writes through before returning, as one storage write. When stored history
 /// exists but cannot be decoded, `workouts` is empty, `isWritable` is false and every mutation
 /// is a logged no-op, so an unreadable history is never overwritten. Nothing throws.
+///
+/// History is not capped: it holds every workout saved. Each save and update stamps the
+/// workout's `modifiedAt` from the injected clock, which is what iCloud sync merges on.
 @Observable
 @MainActor
 final class WorkoutHistory {
-    /// Most workouts kept. Past it the oldest by date are evicted.
-    static let capacity = 100
-
     /// Every saved workout, most recent first (`completedAt ?? createdAt`). Observed.
     private(set) var workouts: [Workout]
 
@@ -62,22 +62,31 @@ final class WorkoutHistory {
     }
 
     /// Saves many workouts with one storage write. Ids already saved, and repeats within
-    /// `workouts`, are ignored. When the result exceeds `capacity` the oldest by date go,
-    /// whether they were already saved or just added.
+    /// `workouts`, are ignored. Each added workout is stamped with the current time as its
+    /// `modifiedAt`, so a back-dated or imported workout is not mistaken for old data by a
+    /// later "clear all data" merge.
     func save(contentsOf workouts: [Workout]) {
         guard canWrite("save") else { return }
         var known = Set(self.workouts.map(\.id))
-        let added = workouts.filter { known.insert($0.id).inserted }
+        let stamp = now()
+        let added = workouts.filter { known.insert($0.id).inserted }.map { workout -> Workout in
+            var stamped = workout
+            stamped.modifiedAt = stamp
+            return stamped
+        }
         guard !added.isEmpty else { return }
         self.workouts.append(contentsOf: added)
         commit()
     }
 
-    /// Replaces the saved workout with the same id. An unknown id does nothing.
+    /// Replaces the saved workout with the same id and stamps its `modifiedAt` with the current
+    /// time. An unknown id does nothing.
     func update(_ workout: Workout) {
         guard canWrite("update"),
               let index = workouts.firstIndex(where: { $0.id == workout.id }) else { return }
-        workouts[index] = workout
+        var stamped = workout
+        stamped.modifiedAt = now()
+        workouts[index] = stamped
         commit()
     }
 
@@ -243,13 +252,11 @@ final class WorkoutHistory {
         return true
     }
 
-    /// Sorts, applies the cap and writes the whole list. Storage keeps oldest first, the
-    /// order it has always held.
+    /// Sorts and writes the whole list. Storage keeps oldest first, the order it has always
+    /// held. Storage works out which workouts disappeared since its last write, so deletions
+    /// reach other devices.
     private func commit() {
         workouts = Self.sorted(workouts)
-        if workouts.count > Self.capacity {
-            workouts.removeLast(workouts.count - Self.capacity)
-        }
         storage.saveWorkoutHistory(Array(workouts.reversed()))
     }
 
@@ -371,7 +378,9 @@ protocol WorkoutHistoryStorage: AnyObject {
     /// Returns [] when nothing is stored. Throws only when stored data exists and cannot be decoded.
     func loadWorkoutHistory() throws -> [Workout]
 
-    /// Replaces the stored history with `workouts`, oldest first.
+    /// Replaces the stored history with `workouts`, oldest first. A workout that was stored
+    /// and is missing from `workouts` has been deleted; storage that syncs between devices
+    /// records that.
     func saveWorkoutHistory(_ workouts: [Workout])
 
     /// `handler` runs after something other than `WorkoutHistory` replaced the stored history:

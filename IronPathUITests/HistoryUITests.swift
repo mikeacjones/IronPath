@@ -131,3 +131,19 @@ final class HistoricalEditorUITests: XCTestCase {
                       "detail should show 60 kg")
     }
 }
+
+final class HistoryMigrationUITests: XCTestCase {
+    /// Runs WITHOUT reinstalling, after the runner seeded a legacy "workout_history"
+    /// array into the app's preferences and removed the document key.
+    func testLegacyHistoryAppearsAfterUpgrade() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.tab("History")
+        sleep(2)
+        attachScreenshot(app, "migrated-history")
+        XCTAssertGreaterThanOrEqual(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Custom Workout'")).count, 2,
+            "both legacy workouts should be listed after migration")
+        app.terminate()
+    }
+}

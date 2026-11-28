@@ -23,6 +23,9 @@ struct IronPathApp: App {
                     if newPhase == .inactive || newPhase == .background {
                         ActiveWorkoutManager.shared.forceSave()
                     }
+                    if newPhase == .active {
+                        Task { await CloudSyncManager.shared.syncWorkoutHistory() }
+                    }
                 }
         }
     }

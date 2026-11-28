@@ -16,6 +16,8 @@
 | `ExerciseSimilarityCalculator.swift` | Similarity scoring logic | Tuning similarity algorithm |
 | `ExerciseTimerManager.swift` | Timed exercise countdown | Timed set functionality |
 | `CloudSyncManager.swift` | iCloud sync | Sync issues, CloudKit |
+| `WorkoutHistoryDocument.swift` | WorkoutHistoryDocument (workouts, deletions, clearedAt), WorkoutHistoryMerge (pure merge rules), WorkoutHistoryLocalStore (UserDefaults key and migration from the old array) | Changing what Workout History syncs, merge rules, local storage format |
+| `WorkoutHistorySyncQueue.swift` | WorkoutHistoryRemote seam and the serial, coalescing fetch-merge-save queue with conflict retries | Upload or restore behaviour, CloudKit conflicts |
 | `HealthKitManager.swift` | HealthKit integration | Health data, calorie tracking |
 | `AppSettings.swift` | User app preferences | App-wide settings |
 

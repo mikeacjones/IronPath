@@ -520,9 +520,9 @@ struct ImportProgressStep: View {
 
     private func resultView(_ result: ImportResult) -> some View {
         VStack(spacing: 16) {
-            Image(systemName: result.hasFailures || result.droppedCount > 0 ? "checkmark.circle" : "checkmark.circle.fill")
+            Image(systemName: result.hasFailures ? "checkmark.circle" : "checkmark.circle.fill")
                 .font(.system(size: 60))
-                .foregroundStyle(result.hasFailures || result.droppedCount > 0 ? .orange : .green)
+                .foregroundStyle(result.hasFailures ? .orange : .green)
 
             Text("Import Complete")
                 .font(.title2)
@@ -531,11 +531,6 @@ struct ImportProgressStep: View {
             VStack(spacing: 8) {
                 Label("\(result.successCount) workouts imported", systemImage: "checkmark")
                     .foregroundStyle(.green)
-
-                if result.droppedCount > 0 {
-                    Label("\(result.droppedCount) workouts dropped: history keeps the newest \(WorkoutHistory.capacity)", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
 
                 if result.hasFailures {
                     Label("\(result.failedWorkouts.count) workouts failed", systemImage: "xmark")

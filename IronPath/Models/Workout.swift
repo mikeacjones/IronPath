@@ -14,6 +14,14 @@ struct Workout: Codable, Identifiable, Hashable {
     var isDeload: Bool // Whether this is a deload/recovery workout (lighter weights, won't affect progressive overload)
     var estimatedCalories: Int? // AI-estimated calories burned during this workout
     var weightUnit: WeightUnit // Unit used for all weights in this workout
+    /// When this workout was last saved or edited. Workout History sync uses it to decide which
+    /// copy of a workout wins. nil on workouts saved before it existed.
+    var modifiedAt: Date?
+
+    /// `modifiedAt`, else the date the workout was done: what sync compares.
+    var effectiveModifiedAt: Date {
+        modifiedAt ?? completedAt ?? createdAt
+    }
 
     var duration: TimeInterval? {
         guard let start = startedAt, let completed = completedAt else { return nil }
@@ -48,7 +56,8 @@ struct Workout: Codable, Identifiable, Hashable {
         claudeGenerationPrompt: String? = nil,
         isDeload: Bool = false,
         estimatedCalories: Int? = nil,
-        weightUnit: WeightUnit = .pounds
+        weightUnit: WeightUnit = .pounds,
+        modifiedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -62,6 +71,7 @@ struct Workout: Codable, Identifiable, Hashable {
         self.isDeload = isDeload
         self.estimatedCalories = estimatedCalories
         self.weightUnit = weightUnit
+        self.modifiedAt = modifiedAt
     }
 
     // MARK: - Codable (backward compatibility)
@@ -70,7 +80,7 @@ struct Workout: Codable, Identifiable, Hashable {
         case id, name, exercises, exerciseGroups
         case createdAt, startedAt, completedAt, notes
         case claudeGenerationPrompt, isDeload, estimatedCalories
-        case weightUnit
+        case weightUnit, modifiedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -88,6 +98,7 @@ struct Workout: Codable, Identifiable, Hashable {
         estimatedCalories = try container.decodeIfPresent(Int.self, forKey: .estimatedCalories)
         // Migration: Default to pounds for existing workouts without weightUnit
         weightUnit = try container.decodeIfPresent(WeightUnit.self, forKey: .weightUnit) ?? .pounds
+        modifiedAt = try container.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
 }
 

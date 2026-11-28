@@ -72,8 +72,8 @@ final class WorkoutHistoryTests: XCTestCase {
 
         history.save(saved)
 
-        XCTAssertEqual(history.workouts, [saved])
-        XCTAssertEqual(storage.stored, [saved])
+        XCTAssertEqual(history.workouts.map(\.id), [saved.id])
+        XCTAssertEqual(storage.stored?.map(\.id), [saved.id])
         XCTAssertEqual(storage.writeCount, 1)
     }
 
@@ -208,25 +208,34 @@ final class WorkoutHistoryTests: XCTestCase {
         XCTAssertEqual(names(history), ["Newest", "Middle", "Oldest"])
     }
 
-    func testCapEvictsTheOldestByDate() {
-        let history = WorkoutHistory.inMemory((1...WorkoutHistory.capacity).map { workout("W\($0)", at: day($0)) })
-        XCTAssertEqual(history.workouts.count, WorkoutHistory.capacity)
+    func testHistoryIsNotCapped() {
+        let history = WorkoutHistory.inMemory((1...150).map { workout("W\($0)", at: day($0)) })
+        XCTAssertEqual(history.workouts.count, 150)
 
         history.save(workout("Newest", at: day(500)))
-
-        XCTAssertEqual(history.workouts.count, WorkoutHistory.capacity)
-        XCTAssertEqual(history.workouts.first?.name, "Newest")
-        XCTAssertFalse(names(history).contains("W1"))
-        XCTAssertTrue(names(history).contains("W2"))
-    }
-
-    func testCapDropsABackDatedWorkoutRatherThanANewerOne() {
-        let history = WorkoutHistory.inMemory((10...(9 + WorkoutHistory.capacity)).map { workout("W\($0)", at: day($0)) })
-
         history.save(workout("Ancient", at: day(0)))
 
-        XCTAssertFalse(names(history).contains("Ancient"))
-        XCTAssertEqual(history.workouts.count, WorkoutHistory.capacity)
+        XCTAssertEqual(history.workouts.count, 152)
+        XCTAssertTrue(names(history).contains("W1"))
+        XCTAssertTrue(names(history).contains("Ancient"))
+    }
+
+    func testSaveAndUpdateStampModifiedAtFromTheClock() {
+        let storage = InMemoryWorkoutHistoryStorage()
+        var clock = day(10)
+        let history = WorkoutHistory(storage: storage, now: { clock })
+        let saved = workout("A", at: day(0))
+
+        history.save(saved)
+        XCTAssertEqual(history.workouts.first?.modifiedAt, day(10))
+
+        clock = day(11)
+        var edited = saved
+        edited.name = "Edited"
+        history.update(edited)
+
+        XCTAssertEqual(history.workouts.first?.modifiedAt, day(11))
+        XCTAssertEqual(storage.stored?.first?.modifiedAt, day(11))
     }
 
     // MARK: - Sessions
