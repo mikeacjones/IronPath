@@ -5,6 +5,7 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(GymProfiles.self) private var gymProfiles
     @FocusState private var isTextFieldFocused: Bool
     @State private var currentStep = 0
     @State private var name = ""
@@ -154,12 +155,11 @@ struct OnboardingView: View {
         )
         appState.completeOnboarding(profile: profile)
 
-        if var gymProfile = GymProfileManager.shared.activeProfile {
-            gymProfile.name = gymName
-            gymProfile.availableEquipment = selectedEquipment
-            gymProfile.availableMachines = selectedMachines
-            GymProfileManager.shared.updateProfile(gymProfile)
-        }
+        var gymProfile = gymProfiles.active
+        gymProfile.name = gymName
+        gymProfile.availableEquipment = selectedEquipment
+        gymProfile.availableMachines = selectedMachines
+        gymProfiles.active = gymProfile
     }
 }
 
@@ -167,4 +167,5 @@ struct OnboardingView: View {
     OnboardingView()
         .environment(AppState())
         .environment(DependencyContainer.shared)
+        .environment(DependencyContainer.shared.gymProfiles)
 }

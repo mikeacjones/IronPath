@@ -135,7 +135,8 @@ final class AgentToolExecutorTests: XCTestCase {
             targetMuscleGroups: nil,
             userNotes: nil,
             techniqueOptions: WorkoutGenerationOptions(),
-            profile: TestData.sampleUserProfile
+            profile: TestData.sampleUserProfile,
+            gymProfile: .defaultProfile
         )
     }
 

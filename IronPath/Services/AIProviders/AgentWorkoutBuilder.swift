@@ -39,21 +39,17 @@ final class AgentWorkoutBuilder {
     /// User profile for context
     let profile: UserProfile
 
-    /// The Gym Profile this draft is built for; the active one when not given
-    private let gymProfile: GymProfile?
-
-    private var effectiveGymProfile: GymProfile? {
-        gymProfile ?? GymProfileManager.shared.activeProfile
-    }
+    /// The Gym Profile this draft is built for
+    let gymProfile: GymProfile
 
     /// Weight unit for this workout (derived from the Gym Profile)
     var weightUnit: WeightUnit {
-        effectiveGymProfile?.preferredWeightUnit ?? .pounds
+        gymProfile.preferredWeightUnit
     }
 
     /// Loadable weights for the Gym Profile in this workout's unit
     var equipmentLoad: EquipmentLoad {
-        EquipmentLoad(profile: effectiveGymProfile ?? .defaultProfile, unit: weightUnit)
+        EquipmentLoad(profile: gymProfile, unit: weightUnit)
     }
 
     // MARK: - Progress Tracking
@@ -81,7 +77,7 @@ final class AgentWorkoutBuilder {
         userNotes: String?,
         techniqueOptions: WorkoutGenerationOptions,
         profile: UserProfile,
-        gymProfile: GymProfile? = nil
+        gymProfile: GymProfile
     ) {
         self.workoutType = workoutType
         self.targetMuscleGroups = targetMuscleGroups

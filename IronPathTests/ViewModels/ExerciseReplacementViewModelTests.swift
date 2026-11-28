@@ -8,20 +8,17 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
     var sut: ExerciseReplacementViewModel!
     var transport: ScriptedTransport!
     var mockSimilarityService: MockExerciseSimilarityService!
-    var mockGymProfileManager: MockGymProfileManager!
+    var gymProfiles: GymProfiles!
 
     override func setUp() async throws {
         transport = ScriptedTransport([])
         mockSimilarityService = MockExerciseSimilarityService()
-        mockGymProfileManager = MockGymProfileManager()
-
-        // Add a default gym profile
-        mockGymProfileManager.addProfile(TestData.sampleGymProfile)
+        gymProfiles = GymProfiles(storage: InMemoryGymProfileStorage(profiles: [TestData.sampleGymProfile]))
 
         sut = ExerciseReplacementViewModel(
             workoutAI: WorkoutAI.scripted(transport),
             similarityService: mockSimilarityService,
-            gymProfileManager: mockGymProfileManager,
+            gymProfiles: gymProfiles,
             exerciseCountProvider: { 100 }
         )
     }
@@ -30,7 +27,7 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
         sut = nil
         transport = nil
         mockSimilarityService = nil
-        mockGymProfileManager = nil
+        gymProfiles = nil
     }
 
     // MARK: - Initialization Tests
@@ -233,7 +230,7 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
         sut = ExerciseReplacementViewModel(
             workoutAI: WorkoutAI.scripted(scripted),
             similarityService: mockSimilarityService,
-            gymProfileManager: mockGymProfileManager,
+            gymProfiles: gymProfiles,
             exerciseCountProvider: { 100 }
         )
         sut.exerciseToReplace = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 2)

@@ -192,42 +192,6 @@ final class MockRestTimerManager: RestTimerManaging {
     }
 }
 
-// MARK: - Mock Gym Profile Manager
-
-@MainActor
-final class MockGymProfileManager: GymProfileManaging {
-    var profiles: [GymProfile] = []
-    var activeProfileId: UUID?
-
-    var activeProfile: GymProfile? {
-        profiles.first { $0.id == activeProfileId }
-    }
-
-    func addProfile(_ profile: GymProfile) {
-        profiles.append(profile)
-        if activeProfileId == nil {
-            activeProfileId = profile.id
-        }
-    }
-
-    func updateProfile(_ profile: GymProfile) {
-        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
-            profiles[index] = profile
-        }
-    }
-
-    func deleteProfile(_ profile: GymProfile) {
-        profiles.removeAll { $0.id == profile.id }
-        if activeProfileId == profile.id {
-            activeProfileId = profiles.first?.id
-        }
-    }
-
-    func switchToProfile(_ profile: GymProfile) {
-        activeProfileId = profile.id
-    }
-}
-
 // MARK: - Mock Exercise Similarity Service
 
 @MainActor

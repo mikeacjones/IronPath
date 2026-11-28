@@ -33,7 +33,7 @@ final class ExerciseReplacementViewModel {
 
     private let workoutAI: WorkoutAI
     private let similarityService: ExerciseSimilarityServicing
-    private let gymProfileManager: GymProfileManaging
+    private let gymProfiles: GymProfiles
     private let exerciseCountProvider: @MainActor () -> Int
     private var userProfile: UserProfile?
 
@@ -55,12 +55,12 @@ final class ExerciseReplacementViewModel {
     init(
         workoutAI: WorkoutAI? = nil,
         similarityService: ExerciseSimilarityServicing? = nil,
-        gymProfileManager: GymProfileManaging? = nil,
+        gymProfiles: GymProfiles? = nil,
         exerciseCountProvider: (@MainActor () -> Int)? = nil
     ) {
         self.workoutAI = workoutAI ?? DependencyContainer.shared.workoutAI
         self.similarityService = similarityService ?? ExerciseSimilarityService.shared
-        self.gymProfileManager = gymProfileManager ?? GymProfileManager.shared
+        self.gymProfiles = gymProfiles ?? DependencyContainer.shared.gymProfiles
         self.exerciseCountProvider = exerciseCountProvider ?? {
             ExerciseDatabase.shared.exercises.count + CustomExerciseStore.shared.exercises.count
         }
@@ -106,8 +106,8 @@ final class ExerciseReplacementViewModel {
         }
 
         // Get available equipment from gym profile
-        let availableEquipment = gymProfileManager.activeProfile?.availableEquipment ?? Set(Equipment.allCases)
-        let availableMachines = gymProfileManager.activeProfile?.availableMachines ?? Set(SpecificMachine.allCases)
+        let availableEquipment = gymProfiles.active.availableEquipment
+        let availableMachines = gymProfiles.active.availableMachines
 
         similaritySuggestions = similarityService.getReplacementSuggestions(
             for: exercise.exercise,

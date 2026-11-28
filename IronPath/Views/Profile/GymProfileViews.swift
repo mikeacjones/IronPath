@@ -232,18 +232,12 @@ struct GymProfileEditorView: View {
 
     private func saveProfile() {
         let originalUnit = profile?.preferredWeightUnit ?? preferredWeightUnit
-        var updatedProfile = profile ?? GymProfile(
+        var updatedProfile = profile ?? .blank(
             name: name,
             icon: selectedIcon,
-            availableEquipment: selectedEquipment,
-            preferredWeightUnit: preferredWeightUnit,
-            availableMachines: selectedMachines,
-            defaultCableConfig: .defaultConfigForUnit(preferredWeightUnit),
-            dumbbellIncrement: GymProfile.defaultDumbbellIncrement(for: preferredWeightUnit),
-            dumbbellMinWeight: GymProfile.defaultDumbbellMinWeight(for: preferredWeightUnit),
-            dumbbellMaxWeight: GymProfile.defaultDumbbellMaxWeight(for: preferredWeightUnit),
-            defaultAvailablePlates: GymSettings.standardPlatesForUnit(preferredWeightUnit),
-            selectedBarWeight: GymProfile.defaultBarWeight(for: preferredWeightUnit)
+            unit: preferredWeightUnit,
+            equipment: selectedEquipment,
+            machines: selectedMachines
         )
 
         if originalUnit != preferredWeightUnit {

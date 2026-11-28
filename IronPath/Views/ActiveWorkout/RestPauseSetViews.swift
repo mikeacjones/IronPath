@@ -14,8 +14,6 @@ struct RestPauseSetRow: View {
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.equipmentLoad) private var load
     @State private var localConfig: RestPauseConfig
     @State private var weight: Double?
@@ -33,8 +31,7 @@ struct RestPauseSetRow: View {
         suppressRestTimer: Bool = false,
         onSetCompleted: (() -> Void)? = nil,
         isLiveWorkout: Bool = true,
-        isPendingWorkout: Bool = false,
-        gymSettings: GymSettingsProviding? = nil
+        isPendingWorkout: Bool = false
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -46,7 +43,6 @@ struct RestPauseSetRow: View {
         self.onSetCompleted = onSetCompleted
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
-        self.gymSettings = gymSettings ?? GymSettings.shared
         _localConfig = State(initialValue: set.restPauseConfig ?? RestPauseConfig())
         _weight = State(initialValue: set.weight)
     }

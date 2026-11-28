@@ -21,16 +21,15 @@ struct PlateCalculatorView: View {
     }
 
     @Environment(\.dismiss) var dismiss
-    @Environment(DependencyContainer.self) private var dependencies
+    @Environment(GymProfiles.self) private var gymProfiles
     @Environment(\.equipmentLoad) private var savedLoad
-    @State private var settings = GymSettings.shared
     @State private var showingPlateEditor = false
     @State private var customWeight: Double?
     @State private var localMachineWeight: Double = 0
     @State private var localIsSingleSided: Bool = false
 
     private var activeProfile: GymProfile {
-        dependencies.gymProfileManager.activeProfile ?? .defaultProfile
+        gymProfiles.active
     }
 
     private var weightUnit: WeightUnit {
@@ -91,7 +90,7 @@ struct PlateCalculatorView: View {
 
     /// Available plates for this exercise, in the unit in effect
     private var currentPlates: [AvailablePlate] {
-        settings.availablePlates(for: exerciseName).map {
+        activeProfile.plates(for: exerciseName).map {
             AvailablePlate(
                 weight: equipmentLoad.weight($0.weight, from: activeProfile.preferredWeightUnit),
                 count: $0.count
@@ -111,11 +110,11 @@ struct PlateCalculatorView: View {
     }
 
     private var hasCustomConfig: Bool {
-        settings.hasCustomPlateConfig(for: exerciseName)
+        activeProfile[exercise: exerciseName].plates != nil
     }
 
     private var hasCustomMachineWeight: Bool {
-        settings.hasCustomMachineWeight(for: exerciseName)
+        activeProfile[exercise: exerciseName].machineWeight != nil
     }
 
     private var plateDifference: [(Double, Int)]? {
@@ -157,7 +156,7 @@ struct PlateCalculatorView: View {
             }
             .onAppear {
                 localMachineWeight = savedLoad.on(equipment, exercise: exerciseName).baseWeight ?? 0
-                localIsSingleSided = settings.isSingleSided(for: exerciseName)
+                localIsSingleSided = activeProfile[exercise: exerciseName].isSingleSided
                 if !barWeightPresets.contains(localMachineWeight) {
                     customWeight = localMachineWeight
                 }
@@ -247,7 +246,7 @@ struct PlateCalculatorView: View {
                 }
             }
             .onChange(of: localIsSingleSided) { _, newValue in
-                settings.setSingleSided(newValue, for: exerciseName)
+                gymProfiles.active[exercise: exerciseName].isSingleSided = newValue
             }
         }
         .padding(.horizontal)
@@ -380,10 +379,8 @@ struct PlateCalculatorView: View {
     }
 
     private func saveMachineWeight() {
-        settings.setMachineWeight(
-            WeightUnit.convert(localMachineWeight, from: weightUnit, to: activeProfile.preferredWeightUnit),
-            for: exerciseName
-        )
+        gymProfiles.active[exercise: exerciseName].machineWeight =
+            WeightUnit.convert(localMachineWeight, from: weightUnit, to: activeProfile.preferredWeightUnit)
         if barWeightPresets.contains(localMachineWeight) {
             customWeight = nil
         }

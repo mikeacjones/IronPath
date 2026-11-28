@@ -270,8 +270,6 @@ struct CableMachineConfigEditor: View {
 struct TierInputRow: View {
     @Binding var tier: CableMachineConfig.PlateTier
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.equipmentLoad) private var load
     @State private var countText: String = ""
     @FocusState private var countFocused: Bool
@@ -285,11 +283,6 @@ struct TierInputRow: View {
                 if let newValue, newValue > 0 { tier.plateWeight = newValue }
             }
         )
-    }
-
-    init(tier: Binding<CableMachineConfig.PlateTier>, gymSettings: GymSettingsProviding? = nil) {
-        self._tier = tier
-        self.gymSettings = gymSettings ?? GymSettings.shared
     }
 
     var body: some View {

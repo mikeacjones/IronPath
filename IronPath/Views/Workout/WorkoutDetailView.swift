@@ -5,6 +5,7 @@ import SwiftUI
 struct WorkoutDetailView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(GymProfiles.self) private var gymProfiles
     @State private var editorViewModel: WorkoutEditorViewModel
     @State private var replacementViewModel = ExerciseReplacementViewModel()
 
@@ -305,7 +306,7 @@ struct WorkoutDetailView: View {
                 // No history, estimate normal weight as ~1.5x the deload weight
                 let estimatedNormalWeight = currentWeight * 1.5
                 let load = EquipmentLoad(
-                    profile: dependencies.gymProfileManager.activeProfile ?? .defaultProfile,
+                    profile: gymProfiles.active,
                     workout: updatedWorkout
                 )
                 let roundedWeight = load.on(equipment, exercise: exerciseName).nearest(to: estimatedNormalWeight)

@@ -7,7 +7,8 @@
 | `Workout.swift` | Workout, WorkoutExercise, ExerciseSet, SetType | Modifying workout structure, set types |
 | `Exercise.swift` | Exercise, MuscleGroup, Equipment enums | Adding exercise types, muscle groups |
 | `UserProfile.swift` | UserProfile, WorkoutPreferences, FitnessGoal | Modifying user settings, preferences |
-| `GymProfile.swift` | GymProfile, GymSettings, equipment availability | Multi-gym support, equipment config |
+| `GymProfile.swift` | GymProfile value, ExerciseEquipment (per-exercise overrides), equipment availability | Equipment config fields, standard plate and dumbbell sets |
+| `GymProfiles.swift` | GymProfiles (all profiles, the active one, edits), GymProfileStorage seam, InMemoryGymProfileStorage | Multi-gym support, saving or loading gym profiles, tests that need profiles |
 | `WeightUnit.swift` | WeightUnit enum and the conversion factors | Unit conversion |
 | `ExerciseGroup.swift` | Supersets, circuits, giant sets grouping | Implementing grouped exercises |
 | `AdvancedSetTypes.swift` | Drop sets, rest-pause, warmup set configs | Adding advanced set features |

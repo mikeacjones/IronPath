@@ -8,6 +8,9 @@ class WorkoutDataManager {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    /// The active Gym Profile, set by the composition root. Weight suggestions and stats read it.
+    var gymProfile: () -> GymProfile = { .defaultProfile }
+
     private init() {
         // Listen for iCloud sync changes
         NotificationCenter.default.addObserver(
@@ -77,7 +80,7 @@ class WorkoutDataManager {
     /// Get suggested weight for progressive overload
     func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double? {
         let load = EquipmentLoad(
-            profile: GymProfileManager.shared.activeProfile ?? .defaultProfile,
+            profile: gymProfile(),
             workout: ActiveWorkoutManager.shared.activeWorkout
         )
         let targetUnit = load.unit
@@ -107,7 +110,7 @@ class WorkoutDataManager {
     /// Get suggested weight with equipment type specified (for when we know the equipment)
     func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double? {
         let load = EquipmentLoad(
-            profile: GymProfileManager.shared.activeProfile ?? .defaultProfile,
+            profile: gymProfile(),
             workout: ActiveWorkoutManager.shared.activeWorkout
         )
         let targetUnit = load.unit
@@ -137,7 +140,7 @@ class WorkoutDataManager {
     func getWorkoutStats() -> WorkoutStats {
         let history = getWorkoutHistory()
         let completed = history.filter { $0.isCompleted }
-        let displayUnit = GymSettings.shared.preferredWeightUnit
+        let displayUnit = gymProfile().preferredWeightUnit
 
         let totalWorkouts = completed.count
         let totalVolume = completed.reduce(0.0) { total, workout in

@@ -8,26 +8,13 @@ struct CableWeightCalculatorView: View {
     let exerciseName: String
     let onSelectWeight: (Double) -> Void
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.dismiss) var dismiss
     @Environment(\.equipmentLoad) private var load
+    @Environment(GymProfiles.self) private var gymProfiles
     @State private var showingConfigEditor = false
 
-    init(
-        targetWeight: Double,
-        exerciseName: String,
-        onSelectWeight: @escaping (Double) -> Void,
-        gymSettings: GymSettingsProviding? = nil
-    ) {
-        self.targetWeight = targetWeight
-        self.exerciseName = exerciseName
-        self.onSelectWeight = onSelectWeight
-        self.gymSettings = gymSettings ?? GymSettings.shared
-    }
-
     private var config: CableMachineConfig {
-        gymSettings.cableConfig(for: exerciseName)
+        gymProfiles.active.cableConfig(for: exerciseName)
     }
 
     private var station: EquipmentLoad.Station {
@@ -61,7 +48,7 @@ struct CableWeightCalculatorView: View {
     }
 
     private var hasCustomConfig: Bool {
-        gymSettings.cableMachineConfigs[exerciseName] != nil
+        gymProfiles.active[exercise: exerciseName].cable != nil
     }
 
     var body: some View {
@@ -101,7 +88,7 @@ struct CableWeightCalculatorView: View {
                                     }
                                     // The stored config is in the Gym Profile's unit; show it in the unit in effect.
                                     Text(config.stackDescription(unit: load.unit, formatWeight: {
-                                        load.text(load.weight($0, from: gymSettings.preferredWeightUnit), showingUnit: false)
+                                        load.text(load.weight($0, from: gymProfiles.active.preferredWeightUnit), showingUnit: false)
                                     }))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -145,8 +132,7 @@ struct CableWeightCalculatorView: View {
                                         weight: weight,
                                         pinNumber: breakdown?.pin,
                                         freeWeight: breakdown?.freeWeight ?? 0,
-                                        isSelected: weight == nearestWeight,
-                                        gymSettings: gymSettings
+                                        isSelected: weight == nearestWeight
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -217,7 +203,7 @@ struct CableWeightCalculatorView: View {
                     config: config,
                     title: exerciseName,
                     onSave: { newConfig in
-                        gymSettings.setCableConfig(newConfig, for: exerciseName)
+                        gymProfiles.active[exercise: exerciseName].cable = newConfig
                     }
                 )
                 .equipmentLoadEditingActiveGymProfile()
@@ -235,22 +221,18 @@ struct CableWeightButton: View {
     let freeWeight: Double
     let isSelected: Bool
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.equipmentLoad) private var load
 
     init(
         weight: Double,
         pinNumber: Int?,
         freeWeight: Double = 0,
-        isSelected: Bool,
-        gymSettings: GymSettingsProviding? = nil
+        isSelected: Bool
     ) {
         self.weight = weight
         self.pinNumber = pinNumber
         self.freeWeight = freeWeight
         self.isSelected = isSelected
-        self.gymSettings = gymSettings ?? GymSettings.shared
     }
 
     var body: some View {

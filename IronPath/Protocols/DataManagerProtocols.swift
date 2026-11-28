@@ -119,33 +119,6 @@ protocol APIKeyManaging: Sendable {
     func clearAPIKey()
 }
 
-// MARK: - Gym Profile Managing
-
-/// Protocol for managing gym profiles
-@MainActor
-protocol GymProfileManaging: AnyObject, Sendable {
-    /// All stored gym profiles
-    var profiles: [GymProfile] { get }
-
-    /// The ID of the currently active profile
-    var activeProfileId: UUID? { get }
-
-    /// The currently active gym profile
-    var activeProfile: GymProfile? { get }
-
-    /// Add a new gym profile
-    func addProfile(_ profile: GymProfile)
-
-    /// Update an existing gym profile
-    func updateProfile(_ profile: GymProfile)
-
-    /// Delete a gym profile
-    func deleteProfile(_ profile: GymProfile)
-
-    /// Switch to a different gym profile
-    func switchToProfile(_ profile: GymProfile)
-}
-
 // MARK: - Rest Timer Managing
 
 /// Protocol for managing the rest timer
@@ -316,45 +289,6 @@ protocol ExercisePreferenceManaging: AnyObject, Sendable {
     func generatePreferencePrompt() -> String?
 }
 
-// MARK: - Gym Settings Providing
-
-/// Protocol for accessing gym settings
-@MainActor
-protocol GymSettingsProviding: AnyObject, Sendable {
-    /// The preferred weight unit from the active gym profile
-    var preferredWeightUnit: WeightUnit { get }
-
-    /// Custom cable machine configurations per exercise
-    var cableMachineConfigs: [String: CableMachineConfig] { get }
-
-    /// Get cable config for specific exercise
-    func cableConfig(for exerciseName: String) -> CableMachineConfig
-
-    /// Set cable config for specific exercise
-    func setCableConfig(_ config: CableMachineConfig, for exerciseName: String)
-
-    /// Default available plates
-    var defaultAvailablePlates: [AvailablePlate] { get }
-
-    /// Get available plates for exercise
-    func availablePlates(for exerciseName: String) -> [AvailablePlate]
-
-    /// Set available plates for exercise
-    func setAvailablePlates(_ plates: [AvailablePlate], for exerciseName: String)
-
-    /// Check if exercise has custom plate config
-    func hasCustomPlateConfig(for exerciseName: String) -> Bool
-
-    /// Reset plate config for exercise
-    func resetPlateConfig(for exerciseName: String)
-
-    /// Get machine weight for exercise
-    func machineWeight(for exerciseName: String, equipment: Equipment) -> Double
-
-    /// Check if exercise is single-sided
-    func isSingleSided(for exerciseName: String) -> Bool
-}
-
 // MARK: - Custom Equipment Storing
 
 /// Protocol for managing custom equipment created by users
@@ -446,14 +380,12 @@ extension WorkoutDataManager: WorkoutDataManaging {}
 extension ActiveWorkoutManager: ActiveWorkoutManaging {}
 extension PendingWorkoutManager: PendingWorkoutManaging {}
 extension APIKeyManager: APIKeyManaging {}
-extension GymProfileManager: GymProfileManaging {}
 extension RestTimerManager: RestTimerManaging {}
 extension ExerciseTimerManager: ExerciseTimerManaging {}
 extension AIProviderManager: AIProviderManaging {}
 extension ExerciseSimilarityService: ExerciseSimilarityServicing {}
 extension AppSettings: AppSettingsProviding {}
 extension ExercisePreferenceManager: ExercisePreferenceManaging {}
-extension GymSettings: GymSettingsProviding {}
 extension EquipmentManager: EquipmentManaging {}
 extension CustomEquipmentStore: CustomEquipmentStoring {}
 extension CustomExerciseStore: CustomExerciseStoring {}

@@ -204,4 +204,5 @@ struct EditHistoricalWorkoutView: View {
         onSave: { _ in }
     )
     .environment(AppState())
+    .environment(DependencyContainer.shared.gymProfiles)
 }

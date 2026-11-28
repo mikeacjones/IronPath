@@ -14,8 +14,6 @@ struct DropSetRow: View {
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
 
-    private let gymSettings: GymSettingsProviding
-
     @State private var localConfig: DropSetConfig
     @State private var showEditSheet = false
     @State private var restTimerManager = RestTimerManager.shared
@@ -30,8 +28,7 @@ struct DropSetRow: View {
         isLastSet: Bool = false,
         onSetCompleted: (() -> Void)? = nil,
         isLiveWorkout: Bool = true,
-        isPendingWorkout: Bool = false,
-        gymSettings: GymSettingsProviding? = nil
+        isPendingWorkout: Bool = false
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -43,7 +40,6 @@ struct DropSetRow: View {
         self.onSetCompleted = onSetCompleted
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
-        self.gymSettings = gymSettings ?? GymSettings.shared
         _localConfig = State(initialValue: set.dropSetConfig ?? DropSetConfig())
     }
 
@@ -101,8 +97,7 @@ struct DropSetRow: View {
                             }
                             onSetCompleted?()
                         }
-                    },
-                    gymSettings: gymSettings
+                    }
                 )
             }
 
@@ -123,8 +118,7 @@ struct DropSetRow: View {
             DropSetConfigEditor(
                 config: $localConfig,
                 startingWeight: set.weight,
-                onSave: saveConfig,
-                gymSettings: gymSettings
+                onSave: saveConfig
             )
         }
     }
@@ -156,8 +150,6 @@ struct DropEntryRow: View {
     let isPendingWorkout: Bool
     let onUpdate: (DropSetEntry) -> Void
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.equipmentLoad) private var load
     @State private var weight: Double?
     @State private var reps: String
@@ -167,15 +159,13 @@ struct DropEntryRow: View {
         isFirstDrop: Bool,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
-        onUpdate: @escaping (DropSetEntry) -> Void,
-        gymSettings: GymSettingsProviding? = nil
+        onUpdate: @escaping (DropSetEntry) -> Void
     ) {
         self.drop = drop
         self.isFirstDrop = isFirstDrop
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
         self.onUpdate = onUpdate
-        self.gymSettings = gymSettings ?? GymSettings.shared
 
         _weight = State(initialValue: drop.actualWeight ?? drop.targetWeight)
         _reps = State(initialValue: isPendingWorkout ? String(drop.targetReps) : (drop.actualReps.map { String($0) } ?? String(drop.targetReps)))
@@ -269,8 +259,6 @@ struct DropSetConfigEditor: View {
     let startingWeight: Double?
     let onSave: () -> Void
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.dismiss) var dismiss
 
     @State private var numberOfDrops: Int
@@ -279,13 +267,11 @@ struct DropSetConfigEditor: View {
     init(
         config: Binding<DropSetConfig>,
         startingWeight: Double?,
-        onSave: @escaping () -> Void,
-        gymSettings: GymSettingsProviding? = nil
+        onSave: @escaping () -> Void
     ) {
         self._config = config
         self.startingWeight = startingWeight
         self.onSave = onSave
-        self.gymSettings = gymSettings ?? GymSettings.shared
         _numberOfDrops = State(initialValue: config.wrappedValue.numberOfDrops)
         _dropPercentage = State(initialValue: config.wrappedValue.dropPercentage * 100)
     }

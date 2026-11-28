@@ -15,7 +15,7 @@ import Foundation
 final class WorkoutAI {
     let environment: Environment
 
-    init(environment: Environment = .live) {
+    init(environment: Environment) {
         self.environment = environment
     }
 
@@ -46,7 +46,7 @@ final class WorkoutAI {
             techniqueOptions: request.techniques
                 ?? WorkoutGenerationOptions().applying(globalSettings: lifter.workoutPreferences.advancedTechniqueSettings),
             profile: lifter,
-            gymProfile: environment.gym()
+            gymProfile: environment.gym() ?? .defaultProfile
         )
 
         return try await perform(
@@ -472,7 +472,7 @@ extension WorkoutAI {
         var minSpacing: Duration = .seconds(1)
     }
 
-    /// Everything `WorkoutAI` reads from outside itself. Tests replace fields; the app uses `.live`.
+    /// Everything `WorkoutAI` reads from outside itself. Tests replace fields; the app uses `.live(gym:)`.
     nonisolated struct Environment: Sendable {
         var lifter: @MainActor () -> UserProfile?
         var gym: @MainActor () -> GymProfile?
@@ -484,28 +484,31 @@ extension WorkoutAI {
         var clock: any Clock<Duration>
         var limits = Limits()
 
-        nonisolated static let live = Environment(
-            lifter: { CloudSyncManager.shared.loadUserProfile() },
-            gym: { GymProfileManager.shared.activeProfile },
-            history: { WorkoutDataManager.shared.getWorkoutHistory() },
-            connection: {
-                let manager = AIProviderManager.shared
-                let provider = manager.selectedProviderType
-                guard let key = manager.getAPIKey(for: provider), !key.isEmpty else { return nil }
-                return (provider, manager.currentModelId, key)
-            },
-            summariesEnabled: { AppSettings.shared.showAIWorkoutSummary },
-            transport: { provider in
-                let format: any WireFormat = switch provider {
-                case .anthropic: AnthropicWireFormat()
-                case .openai: OpenAIWireFormat()
-                }
-                return HTTPModelTransport(format: format) { entry in
-                    Task { @MainActor in APIDebugManager.shared.log(entry) }
-                }
-            },
-            log: { APIDebugManager.shared.log($0) },
+        /// `gym` reads the active Gym Profile from the app's `GymProfiles`.
+        nonisolated static func live(gym: @escaping @MainActor () -> GymProfile?) -> Environment {
+            Environment(
+                lifter: { CloudSyncManager.shared.loadUserProfile() },
+                gym: gym,
+                history: { WorkoutDataManager.shared.getWorkoutHistory() },
+                connection: {
+                    let manager = AIProviderManager.shared
+                    let provider = manager.selectedProviderType
+                    guard let key = manager.getAPIKey(for: provider), !key.isEmpty else { return nil }
+                    return (provider, manager.currentModelId, key)
+                },
+                summariesEnabled: { AppSettings.shared.showAIWorkoutSummary },
+                transport: { provider in
+                    let format: any WireFormat = switch provider {
+                    case .anthropic: AnthropicWireFormat()
+                    case .openai: OpenAIWireFormat()
+                    }
+                    return HTTPModelTransport(format: format) { entry in
+                        Task { @MainActor in APIDebugManager.shared.log(entry) }
+                    }
+                },
+                log: { APIDebugManager.shared.log($0) },
             clock: ContinuousClock()
-        )
+            )
+        }
     }
 }

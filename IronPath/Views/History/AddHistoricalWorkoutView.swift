@@ -195,4 +195,5 @@ struct AddHistoricalWorkoutView: View {
 #Preview {
     MainTabView()
         .environment(AppState())
+        .gymProfiles(DependencyContainer.shared.gymProfiles, workout: nil)
 }

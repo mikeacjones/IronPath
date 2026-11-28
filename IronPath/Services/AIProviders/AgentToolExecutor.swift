@@ -132,13 +132,15 @@ class AgentToolExecutor {
     }
 
     private func getGymEquipment(_ call: ToolCall) -> ToolResult {
-        let gymProfile = GymProfileManager.shared.activeProfile
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
 
-        let equipment = gymProfile?.availableEquipment.map { $0.rawValue } ?? Equipment.allCases.map { $0.rawValue }
-        let machines = gymProfile?.availableMachines.map { $0.rawValue } ?? []
+        let equipment = gymProfile.availableEquipment.map { $0.rawValue }
+        let machines = gymProfile.availableMachines.map { $0.rawValue }
 
         let content: [String: Any] = [
-            "gymName": gymProfile?.name ?? "Default Gym",
+            "gymName": gymProfile.name,
             "equipment": equipment,
             "specificMachines": machines
         ]
@@ -147,15 +149,17 @@ class AgentToolExecutor {
     }
 
     private func getDumbbellWeights(_ call: ToolCall) -> ToolResult {
-        let gymSettings = GymSettings.shared
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
 
         var content: [String: Any] = [:]
 
-        if let specificDumbbells = gymSettings.availableDumbbells {
+        if let specificDumbbells = gymProfile.availableDumbbells {
             content["availableWeights"] = specificDumbbells.sorted()
             content["mode"] = "specific"
         } else {
-            let load = EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
+            let load = EquipmentLoad(profile: gymProfile, unit: weightUnit)
             let station = load.on(.dumbbells)
             // Bounded walk up the loadable dumbbells; a stack this long is not a real rack
             var weights = [station.nearest(to: 0)]
@@ -164,22 +168,24 @@ class AgentToolExecutor {
             }
             content["availableWeights"] = weights
             content["mode"] = "range"
-            content["increment"] = gymSettings.dumbbellIncrement
+            content["increment"] = gymProfile.dumbbellIncrement
         }
 
-        content["minWeight"] = gymSettings.dumbbellMinWeight
-        content["maxWeight"] = gymSettings.dumbbellMaxWeight
+        content["minWeight"] = gymProfile.dumbbellMinWeight
+        content["maxWeight"] = gymProfile.dumbbellMaxWeight
         content["unit"] = weightUnit.abbreviation
 
         return .success(toolCallId: call.id, content: content)
     }
 
     private func getCableWeights(_ call: ToolCall) -> ToolResult {
-        let gymSettings = GymSettings.shared
+        guard let gymProfile = builder?.gymProfile else {
+            return .error(toolCallId: call.id, message: "Builder not available")
+        }
         let exerciseName = call.input["exercise_name"] as? String
 
-        let config = gymSettings.cableConfig(for: exerciseName ?? "")
-        let load = EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
+        let config = gymProfile.cableConfig(for: exerciseName ?? "")
+        let load = EquipmentLoad(profile: gymProfile, unit: weightUnit)
 
         let content: [String: Any] = [
             "exerciseName": exerciseName ?? "default",
@@ -208,7 +214,7 @@ class AgentToolExecutor {
         }
 
         // Get available equipment from gym profile
-        let gymProfile = GymProfileManager.shared.activeProfile
+        let gymProfile = builder?.gymProfile
         var availableEquipment = gymProfile?.availableEquipment ?? Set(Equipment.allCases)
 
         // Filter by requested equipment if specified

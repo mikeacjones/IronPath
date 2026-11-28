@@ -273,7 +273,7 @@ struct EquipmentLoad: Sendable {
         profile.defaultAvailablePlates = convertPlates(profile.defaultAvailablePlates)
         profile.exercisePlateConfigs = profile.exercisePlateConfigs.mapValues(convertPlates)
 
-        if profile.selectedBarWeight != GymSettings.customBarWeightTag {
+        if profile.selectedBarWeight != GymProfile.customBarWeightTag {
             profile.selectedBarWeight = convertWeight(profile.selectedBarWeight)
         }
         if profile.customBarWeight > 0 {
@@ -462,9 +462,7 @@ struct EquipmentLoad: Sendable {
         }
         switch equipment {
         case .barbell, .squat, .trapBar:
-            return profile.selectedBarWeight == GymSettings.customBarWeightTag
-                ? profile.customBarWeight
-                : profile.selectedBarWeight
+            return profile.barWeight
         case .smithMachine:
             return profile.preferredWeightUnit == .kilograms ? 10 : 20
         default:

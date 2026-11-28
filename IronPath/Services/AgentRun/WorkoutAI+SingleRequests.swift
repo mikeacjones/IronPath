@@ -34,7 +34,8 @@ extension WorkoutAI {
         let availableEquipment = environment.gym()?.availableEquipment ?? lifter.availableEquipment
         let availableExercises = AIProviderHelpers.getAvailableExercisesPrompt(
             muscleGroups: exercise.exercise.primaryMuscleGroups,
-            availableEquipment: availableEquipment
+            availableEquipment: availableEquipment,
+            availableMachines: environment.gym()?.availableMachines ?? []
         )
         let prompt = AIProviderHelpers.buildExerciseReplacementPrompt(
             exercise: exercise,

@@ -5,7 +5,7 @@ import SwiftUI
 struct GymEquipmentSettingsView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.equipmentLoad) private var load
-    @State private var settings = GymSettings.shared
+    @Environment(GymProfiles.self) private var gymProfiles
     @State private var showingDefaultCableEditor = false
     @State private var showingDumbbellConfig = false
 
@@ -20,7 +20,7 @@ struct GymEquipmentSettingsView: View {
                             VStack(alignment: .leading) {
                                 Text("Default Cable Machine")
                                     .foregroundStyle(.primary)
-                                Text(settings.defaultCableConfig.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
+                                Text(gymProfiles.active.defaultCableConfig.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -30,9 +30,9 @@ struct GymEquipmentSettingsView: View {
                         }
                     }
 
-                    if !settings.cableMachineConfigs.isEmpty {
-                        ForEach(Array(settings.cableMachineConfigs.keys.sorted()), id: \.self) { exercise in
-                            if let config = settings.cableMachineConfigs[exercise] {
+                    if !gymProfiles.active.cableMachineConfigs.isEmpty {
+                        ForEach(Array(gymProfiles.active.cableMachineConfigs.keys.sorted()), id: \.self) { exercise in
+                            if let config = gymProfiles.active.cableMachineConfigs[exercise] {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(exercise)
@@ -48,10 +48,12 @@ struct GymEquipmentSettingsView: View {
                             }
                         }
                         .onDelete { indexSet in
-                            let keys = Array(settings.cableMachineConfigs.keys.sorted())
+                            var profile = gymProfiles.active
+                            let keys = Array(profile.cableMachineConfigs.keys.sorted())
                             for index in indexSet {
-                                settings.cableMachineConfigs.removeValue(forKey: keys[index])
+                                profile.cableMachineConfigs.removeValue(forKey: keys[index])
                             }
+                            gymProfiles.active = profile
                         }
                     }
                 } header: {
@@ -100,21 +102,21 @@ struct GymEquipmentSettingsView: View {
             }
             .sheet(isPresented: $showingDefaultCableEditor) {
                 CableMachineConfigEditor(
-                    config: settings.defaultCableConfig,
+                    config: gymProfiles.active.defaultCableConfig,
                     title: "Default Cable Machine",
                     onSave: { newConfig in
-                        settings.defaultCableConfig = newConfig
+                        gymProfiles.active.defaultCableConfig = newConfig
                     }
                 )
             }
             .sheet(isPresented: $showingDumbbellConfig) {
-                DumbbellConfigurationView()
+                DumbbellConfigurationView(profile: gymProfiles.active)
             }
         }
     }
 
     private var dumbbellSummary: String {
-        if let dumbbells = settings.availableDumbbells {
+        if let dumbbells = gymProfiles.active.availableDumbbells {
             let sorted = dumbbells.sorted()
             if sorted.count <= 5 {
                 return sorted.map { load.text($0, showingUnit: false) }.joined(separator: ", ") + " \(load.unit.abbreviation)"
@@ -122,7 +124,7 @@ struct GymEquipmentSettingsView: View {
                 return "\(sorted.count) weights: \(load.text(sorted.first ?? 0, showingUnit: false))-\(load.text(sorted.last ?? 0)))"
             }
         } else {
-            return "\(load.text(settings.dumbbellMinWeight, showingUnit: false))-\(load.text(settings.dumbbellMaxWeight)) (\(load.text(settings.dumbbellIncrement)) increments)"
+            return "\(load.text(gymProfiles.active.dumbbellMinWeight, showingUnit: false))-\(load.text(gymProfiles.active.dumbbellMaxWeight)) (\(load.text(gymProfiles.active.dumbbellIncrement)) increments)"
         }
     }
 }

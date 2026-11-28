@@ -6,9 +6,9 @@ import UIKit
 struct ProfileView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
-    @State private var gymProfileManager = GymProfileManager.shared
+    @Environment(GymProfiles.self) private var gymProfiles
     @State private var showingEditProfile = false
-    @State private var showingGymSettings = false
+    @State private var showingGymEquipment = false
     @State private var showingNewGymProfile = false
     @State private var editingGymProfile: GymProfile?
 
@@ -16,7 +16,7 @@ struct ProfileView: View {
         NavigationStack {
             List {
                 gymProfilesSection
-                activeGymSettingsSection
+                activeGymEquipmentSection
 
                 if let profile = appState.userProfile {
                     personalInfoSection(profile: profile)
@@ -43,7 +43,7 @@ struct ProfileView: View {
                     })
                 }
             }
-            .sheet(isPresented: $showingGymSettings) {
+            .sheet(isPresented: $showingGymEquipment) {
                 GymEquipmentSettingsView()
                     .equipmentLoadEditingActiveGymProfile()
             }
@@ -52,7 +52,7 @@ struct ProfileView: View {
                     profile: nil,
                     equipmentManager: dependencies.equipmentManager,
                     onSave: { newProfile in
-                        gymProfileManager.addProfile(newProfile)
+                        gymProfiles.add(newProfile)
                         showingNewGymProfile = false
                     }
                 )
@@ -62,11 +62,11 @@ struct ProfileView: View {
                     profile: profile,
                     equipmentManager: dependencies.equipmentManager,
                     onSave: { updatedProfile in
-                        gymProfileManager.updateProfile(updatedProfile)
+                        gymProfiles.update(updatedProfile)
                         editingGymProfile = nil
                     },
-                    onDelete: gymProfileManager.profiles.count > 1 ? {
-                        gymProfileManager.deleteProfile(profile)
+                    onDelete: gymProfiles.canDelete ? {
+                        gymProfiles.delete(id: profile.id)
                         editingGymProfile = nil
                     } : nil
                 )
@@ -80,12 +80,12 @@ struct ProfileView: View {
 private extension ProfileView {
     var gymProfilesSection: some View {
         Section {
-            ForEach(gymProfileManager.profiles) { profile in
+            ForEach(gymProfiles.all) { profile in
                 GymProfileRow(
                     profile: profile,
-                    isActive: profile.id == gymProfileManager.activeProfileId,
+                    isActive: profile.id == gymProfiles.activeID,
                     onSelect: {
-                        gymProfileManager.switchToProfile(profile)
+                        gymProfiles.switchTo(id: profile.id)
                     },
                     onEdit: {
                         editingGymProfile = profile
@@ -105,19 +105,17 @@ private extension ProfileView {
         }
     }
 
-    var activeGymSettingsSection: some View {
+    var activeGymEquipmentSection: some View {
         Section {
             Button {
-                showingGymSettings = true
+                showingGymEquipment = true
             } label: {
                 HStack {
                     Label("Equipment Settings", systemImage: "gearshape.fill")
                     Spacer()
-                    if let profile = gymProfileManager.activeProfile {
-                        Text(profile.name)
-                            .foregroundStyle(.secondary)
-                            .font(.caption)
-                    }
+                    Text(gymProfiles.active.name)
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
                     Image(systemName: "chevron.right")
                         .foregroundStyle(.secondary)
                 }

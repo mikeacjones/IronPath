@@ -28,8 +28,8 @@ final class DependencyContainer {
     /// Exercise timer management (for timed exercises like planks)
     let exerciseTimerManager: ExerciseTimerManaging
 
-    /// Gym profile management
-    let gymProfileManager: GymProfileManaging
+    /// The lifter's Gym Profiles and the active one
+    let gymProfiles: GymProfiles
 
     /// AI provider management
     let aiProviderManager: AIProviderManaging
@@ -45,9 +45,6 @@ final class DependencyContainer {
 
     /// App settings
     let appSettings: AppSettingsProviding
-
-    /// Gym settings
-    let gymSettings: GymSettingsProviding
 
     /// Equipment manager
     let equipmentManager: EquipmentManaging
@@ -71,18 +68,19 @@ final class DependencyContainer {
 
     /// Create container with production dependencies (default)
     init() {
+        let gymProfiles = GymProfiles(storage: CloudSyncManager.shared)
+        WorkoutDataManager.shared.gymProfile = { gymProfiles.active }
+        self.gymProfiles = gymProfiles
         self.workoutDataManager = WorkoutDataManager.shared
         self.activeWorkoutManager = ActiveWorkoutManager.shared
         self.pendingWorkoutManager = PendingWorkoutManager.shared
         self.restTimerManager = RestTimerManager.shared
         self.exerciseTimerManager = ExerciseTimerManager.shared
-        self.gymProfileManager = GymProfileManager.shared
         self.aiProviderManager = AIProviderManager.shared
-        self.workoutAI = WorkoutAI()
+        self.workoutAI = WorkoutAI(environment: .live(gym: { gymProfiles.active }))
         self.similarityService = ExerciseSimilarityService.shared
         self.exercisePreferenceManager = ExercisePreferenceManager.shared
         self.appSettings = AppSettings.shared
-        self.gymSettings = GymSettings.shared
         self.equipmentManager = EquipmentManager.shared
         self.customEquipmentStore = CustomEquipmentStore.shared
         self.customExerciseStore = CustomExerciseStore.shared
@@ -98,12 +96,11 @@ final class DependencyContainer {
         pendingWorkoutManager: PendingWorkoutManaging,
         restTimerManager: RestTimerManaging,
         exerciseTimerManager: ExerciseTimerManaging,
-        gymProfileManager: GymProfileManaging,
+        gymProfiles: GymProfiles,
         aiProviderManager: AIProviderManaging,
         similarityService: ExerciseSimilarityServicing,
         exercisePreferenceManager: ExercisePreferenceManaging,
         appSettings: AppSettingsProviding,
-        gymSettings: GymSettingsProviding,
         equipmentManager: EquipmentManaging,
         customEquipmentStore: CustomEquipmentStoring,
         customExerciseStore: CustomExerciseStoring,
@@ -117,13 +114,12 @@ final class DependencyContainer {
         self.pendingWorkoutManager = pendingWorkoutManager
         self.restTimerManager = restTimerManager
         self.exerciseTimerManager = exerciseTimerManager
-        self.gymProfileManager = gymProfileManager
+        self.gymProfiles = gymProfiles
         self.aiProviderManager = aiProviderManager
-        self.workoutAI = workoutAI ?? WorkoutAI()
+        self.workoutAI = workoutAI ?? WorkoutAI(environment: .live(gym: { gymProfiles.active }))
         self.similarityService = similarityService
         self.exercisePreferenceManager = exercisePreferenceManager
         self.appSettings = appSettings
-        self.gymSettings = gymSettings
         self.equipmentManager = equipmentManager
         self.customEquipmentStore = customEquipmentStore
         self.customExerciseStore = customExerciseStore
@@ -164,7 +160,7 @@ final class DependencyContainer {
         ExerciseReplacementViewModel(
             workoutAI: workoutAI,
             similarityService: similarityService,
-            gymProfileManager: gymProfileManager
+            gymProfiles: gymProfiles
         )
     }
 }

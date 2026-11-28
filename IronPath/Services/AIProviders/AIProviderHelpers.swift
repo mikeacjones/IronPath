@@ -11,11 +11,9 @@ enum AIProviderHelpers {
     /// Get available exercises filtered by equipment and muscle groups, formatted for AI prompt
     static func getAvailableExercisesPrompt(
         muscleGroups: Set<MuscleGroup>,
-        availableEquipment: Set<Equipment>
+        availableEquipment: Set<Equipment>,
+        availableMachines: Set<SpecificMachine>
     ) -> String {
-        // Get available specific machines from active gym profile
-        let availableMachines = GymProfileManager.shared.activeProfile?.availableMachines ?? []
-
         // Filter exercises by equipment
         let equipmentFilteredExercises = ExerciseDatabase.shared.exercises.filter { exercise in
             // Check if user has the required equipment

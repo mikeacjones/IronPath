@@ -5,7 +5,7 @@ import SwiftUI
 extension EnvironmentValues {
     /// The Equipment Load for the unit in effect on this screen.
     ///
-    /// The root sets it from the active Gym Profile and active workout. Screens that show
+    /// The root (`gymProfiles(_:workout:)`) sets it from the active Gym Profile and active workout. Screens that show
     /// a different unit (workout history, the historical workout editor, Gym Profile
     /// editing) override it with the `equipmentLoad(...)` modifiers below. Reading it unset
     /// fails in debug builds, see `UnsetEquipmentLoad`.
@@ -48,7 +48,7 @@ enum UnsetEquipmentLoad {
     ) -> EquipmentLoad {
         #if DEBUG
         if enforced {
-            failing("No Equipment Load in the environment: set it with providingActiveEquipmentLoad() or an equipmentLoad(...) modifier")
+            failing("No Equipment Load in the environment: set it with gymProfiles(_:workout:) or an equipmentLoad(...) modifier")
         }
         #endif
         return EquipmentLoad(profile: .defaultProfile, unit: .pounds)
@@ -58,14 +58,13 @@ enum UnsetEquipmentLoad {
 // MARK: - Setting it
 
 private enum EquipmentLoadSource {
-    case active
     case workout(Workout)
     case unit(WeightUnit)
     case activeProfileEditing
 }
 
 private struct EquipmentLoadProvider: ViewModifier {
-    @Environment(DependencyContainer.self) private var dependencies
+    @Environment(GymProfiles.self) private var gymProfiles
     let source: EquipmentLoadSource
 
     func body(content: Content) -> some View {
@@ -73,10 +72,8 @@ private struct EquipmentLoadProvider: ViewModifier {
     }
 
     private var load: EquipmentLoad {
-        let profile = dependencies.gymProfileManager.activeProfile ?? .defaultProfile
+        let profile = gymProfiles.active
         switch source {
-        case .active:
-            return EquipmentLoad(profile: profile, workout: dependencies.activeWorkoutManager.activeWorkout)
         case .workout(let workout):
             return EquipmentLoad(profile: profile, workout: workout)
         case .unit(let unit):
@@ -87,10 +84,25 @@ private struct EquipmentLoadProvider: ViewModifier {
     }
 }
 
+/// Reads `profiles.active` in its own body, so `.equipmentLoad` is rebuilt on every edit,
+/// profile switch and remote change.
+private struct GymProfilesRoot: ViewModifier {
+    let profiles: GymProfiles
+    let workout: Workout?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(profiles)
+            .environment(\.providedEquipmentLoad, profiles.equipmentLoad(workout: workout))
+    }
+}
+
 extension View {
-    /// The root: the active workout's unit during a workout, else the active Gym Profile's.
-    func providingActiveEquipmentLoad() -> some View {
-        modifier(EquipmentLoadProvider(source: .active))
+    /// Root only. Installs `GymProfiles` in the environment and keeps `.equipmentLoad` equal to
+    /// `EquipmentLoad(profile: profiles.active, workout: workout)`: the workout's unit during a
+    /// workout, else the active Gym Profile's.
+    func gymProfiles(_ profiles: GymProfiles, workout: Workout?) -> some View {
+        modifier(GymProfilesRoot(profiles: profiles, workout: workout))
     }
 
     /// Weights below are shown in the unit `workout` was recorded in.

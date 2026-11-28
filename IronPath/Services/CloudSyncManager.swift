@@ -51,11 +51,16 @@ final class CloudSyncManager {
     // CloudKit record types (large data)
     private enum RecordTypes {
         static let workoutHistory = "WorkoutHistory"
-        static let gymSettings = "GymSettings"
+        /// The record type keeps its original name so existing iCloud data stays readable.
+        static let gymProfiles = "GymSettings"
     }
 
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+
+    /// The Gym Profiles' subscriber; see `GymProfileStorage.onRemoteChange`.
+    @ObservationIgnored
+    private var gymRemoteChangeHandler: (@MainActor () -> Void)?
 
     private init() {
         // Register for iCloud KV change notifications (always register, check availability when handling)
@@ -116,6 +121,7 @@ final class CloudSyncManager {
         case NSUbiquitousKeyValueStoreServerChange, NSUbiquitousKeyValueStoreInitialSyncChange:
             Task { @MainActor in
                 NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                self.gymRemoteChangeHandler?()
             }
         case NSUbiquitousKeyValueStoreQuotaViolationChange:
             AppLogger.cloud.warning("iCloud KV storage quota exceeded")
@@ -130,7 +136,7 @@ final class CloudSyncManager {
 
     private func fetchCloudKitData() async {
         await fetchWorkoutHistoryFromCloud()
-        await fetchGymSettingsFromCloud()
+        await fetchGymProfilesFromCloud()
     }
 
     // MARK: - User Profile (KV Store - small data)
@@ -382,7 +388,7 @@ final class CloudSyncManager {
         UserDefaults.standard.set(Date(), forKey: "gym_settings_updated")
 
         Task {
-            await saveGymSettingsToCloud(data)
+            await saveGymProfilesToCloud(data)
         }
     }
 
@@ -390,25 +396,9 @@ final class CloudSyncManager {
         return UserDefaults.standard.data(forKey: "gymProfiles")
     }
 
-    // Legacy compatibility
-    func saveGymSettings(_ settings: GymSettings) {
-        // This is called from GymProfileManager, which handles saving gym profiles
-        // The actual save is done via saveGymProfiles
-        if let data = UserDefaults.standard.data(forKey: "gymProfiles") {
-            Task {
-                await saveGymSettingsToCloud(data)
-            }
-        }
-    }
-
-    func loadGymSettings() -> GymSettings? {
-        // GymSettings loads from GymProfileManager, not directly
-        return nil
-    }
-
-    private func saveGymSettingsToCloud(_ data: Data) async {
+    private func saveGymProfilesToCloud(_ data: Data) async {
         let recordID = CKRecord.ID(recordName: "gym_settings_v1")
-        let record = CKRecord(recordType: RecordTypes.gymSettings, recordID: recordID)
+        let record = CKRecord(recordType: RecordTypes.gymProfiles, recordID: recordID)
         record["data"] = data as CKRecordValue
         record["updatedAt"] = Date() as CKRecordValue
 
@@ -431,7 +421,7 @@ final class CloudSyncManager {
         }
     }
 
-    private func fetchGymSettingsFromCloud() async {
+    private func fetchGymProfilesFromCloud() async {
         guard isICloudAvailable else { return }
 
         let recordID = CKRecord.ID(recordName: "gym_settings_v1")
@@ -451,15 +441,15 @@ final class CloudSyncManager {
                     UserDefaults.standard.set(data, forKey: "gymProfiles")
                     UserDefaults.standard.set(cloudUpdatedAt, forKey: "gym_settings_updated")
 
-                    NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                    gymRemoteChangeHandler?()
                     AppLogger.cloud.info("Restored gym settings from iCloud")
                 } else if let localData, localUpdatedAt > cloudUpdatedAt {
-                    await saveGymSettingsToCloud(localData)
+                    await saveGymProfilesToCloud(localData)
                 }
             }
         } catch let error as CKError where error.code == .unknownItem {
             if let localData = UserDefaults.standard.data(forKey: "gymProfiles") {
-                await saveGymSettingsToCloud(localData)
+                await saveGymProfilesToCloud(localData)
                 AppLogger.cloud.info("Pushed gym settings to iCloud (no cloud record existed)")
             }
         } catch let error as CKError where error.code == .notAuthenticated {
@@ -537,7 +527,7 @@ final class CloudSyncManager {
 
         // Delete CloudKit records
         await deleteCloudKitRecord(recordName: "workout_history_v1", recordType: RecordTypes.workoutHistory)
-        await deleteCloudKitRecord(recordName: "gym_settings_v1", recordType: RecordTypes.gymSettings)
+        await deleteCloudKitRecord(recordName: "gym_settings_v1", recordType: RecordTypes.gymProfiles)
 
         // Reset restored count
         restoredWorkoutsCount = 0
@@ -569,4 +559,25 @@ final class CloudSyncManager {
 
 extension Notification.Name {
     static let cloudDataDidSync = Notification.Name("cloudDataDidSync")
+}
+
+// MARK: - Gym Profile Storage
+
+/// The only writer of the "gymProfiles" key.
+extension CloudSyncManager: GymProfileStorage {
+    func load() -> StoredGymProfiles {
+        StoredGymProfiles(profiles: loadGymProfiles(), activeProfileID: loadActiveGymProfileId())
+    }
+
+    func saveProfiles(_ data: Data) {
+        saveGymProfiles(data)
+    }
+
+    func saveActiveProfileID(_ id: UUID) {
+        saveActiveGymProfileId(id)
+    }
+
+    func onRemoteChange(_ handler: @escaping @MainActor () -> Void) {
+        gymRemoteChangeHandler = handler
+    }
 }

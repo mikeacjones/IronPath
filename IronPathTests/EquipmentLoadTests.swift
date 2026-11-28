@@ -144,7 +144,7 @@ struct EquipmentLoadTests {
 
     @Test
     func customBarWeightIsUsedWhenSelected() {
-        let profile = makeProfile(bar: GymSettings.customBarWeightTag, customBar: 33)
+        let profile = makeProfile(bar: GymProfile.customBarWeightTag, customBar: 33)
         let station = load(profile).on(.barbell)
 
         #expect(station.baseWeight == 33)
@@ -433,7 +433,7 @@ struct EquipmentLoadTests {
     func convertEquipmentMigratesKilogramsProfileToPoundsAndKeepsCustomBarTag() {
         var profile = makeProfile(
             unit: .kilograms,
-            bar: GymSettings.customBarWeightTag,
+            bar: GymProfile.customBarWeightTag,
             customBar: 15,
             machineWeights: ["Leg Press": 50]
         )
@@ -442,7 +442,7 @@ struct EquipmentLoadTests {
         EquipmentLoad.convertEquipment(in: &profile, to: .pounds)
 
         #expect(profile.preferredWeightUnit == .pounds)
-        #expect(profile.selectedBarWeight == GymSettings.customBarWeightTag)
+        #expect(profile.selectedBarWeight == GymProfile.customBarWeightTag)
         #expect(profile.customBarWeight == 32.5)
         #expect(profile.exerciseMachineWeights["Leg Press"] == 110)
         #expect(profile.exercisePlateConfigs["Leg Press"] == [AvailablePlate(weight: 45, count: 4)])

@@ -5,25 +5,19 @@ import SwiftUI
 struct AvailablePlatesEditor: View {
     let exerciseName: String
 
-    private let gymSettings: GymSettingsProviding
-
     @Environment(\.dismiss) var dismiss
+    @Environment(GymProfiles.self) private var gymProfiles
     @Environment(\.equipmentLoad) private var load
     @State private var newPlateWeight: Double?
     @State private var newPlateCount: String = ""
     @State private var localPlates: [AvailablePlate] = []
-
-    init(exerciseName: String, gymSettings: GymSettingsProviding? = nil) {
-        self.exerciseName = exerciseName
-        self.gymSettings = gymSettings ?? GymSettings.shared
-    }
 
     private var weightUnit: WeightUnit {
         load.unit
     }
 
     private var hasCustomConfig: Bool {
-        gymSettings.hasCustomPlateConfig(for: exerciseName)
+        gymProfiles.active[exercise: exerciseName].plates != nil
     }
 
     var body: some View {
@@ -44,7 +38,7 @@ struct AvailablePlatesEditor: View {
                 }
             }
             .onAppear {
-                localPlates = gymSettings.availablePlates(for: exerciseName)
+                localPlates = gymProfiles.active.plates(for: exerciseName)
             }
         }
     }
@@ -126,19 +120,19 @@ struct AvailablePlatesEditor: View {
         Section {
             if hasCustomConfig {
                 Button("Use Default Plates") {
-                    gymSettings.resetPlateConfig(for: exerciseName)
-                    localPlates = gymSettings.defaultAvailablePlates
+                    gymProfiles.active[exercise: exerciseName].plates = nil
+                    localPlates = gymProfiles.active.defaultAvailablePlates
                 }
                 .foregroundStyle(.blue)
             }
 
             Button("Reset to Standard Plates") {
-                localPlates = GymSettings.standardPlatesForUnit(weightUnit)
+                localPlates = GymProfile.standardPlates(for: weightUnit)
                 saveChanges()
             }
             .foregroundStyle(.orange)
         } footer: {
-            Text("Standard: \(GymSettings.standardPlatesForUnit(weightUnit).map { load.text($0.weight, showingUnit: false) }.joined(separator: ", ")) \(weightUnit.abbreviation) (unlimited)")
+            Text("Standard: \(GymProfile.standardPlates(for: weightUnit).map { load.text($0.weight, showingUnit: false) }.joined(separator: ", ")) \(weightUnit.abbreviation) (unlimited)")
         }
     }
 
@@ -159,7 +153,7 @@ struct AvailablePlatesEditor: View {
     }
 
     private func saveChanges() {
-        gymSettings.setAvailablePlates(localPlates, for: exerciseName)
+        gymProfiles.active[exercise: exerciseName].plates = localPlates
     }
 }
 
