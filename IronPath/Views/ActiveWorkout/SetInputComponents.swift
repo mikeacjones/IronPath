@@ -3,42 +3,12 @@ import SwiftUI
 // MARK: - Shared Set Input Components
 
 struct WeightInputView: View {
-    @Environment(DependencyContainer.self) private var dependencies
-    @Binding var weight: String
+    @Environment(\.equipmentLoad) private var load
+    @Binding var weight: Double?
     let equipment: Equipment
     let exerciseName: String
     @Binding var showPlateCalculator: Bool
-    let weightUnitOverride: WeightUnit?
     let onWeightChanged: (Double) -> Void
-
-    init(
-        weight: Binding<String>,
-        equipment: Equipment,
-        exerciseName: String,
-        showPlateCalculator: Binding<Bool>,
-        weightUnitOverride: WeightUnit? = nil,
-        onWeightChanged: @escaping (Double) -> Void
-    ) {
-        self._weight = weight
-        self.equipment = equipment
-        self.exerciseName = exerciseName
-        self._showPlateCalculator = showPlateCalculator
-        self.onWeightChanged = onWeightChanged
-        self.weightUnitOverride = weightUnitOverride
-    }
-
-    private var equipmentLoad: EquipmentLoad {
-        let profile = dependencies.gymProfileManager.activeProfile ?? .defaultProfile
-        if let weightUnitOverride {
-            return EquipmentLoad(profile: profile, unit: weightUnitOverride)
-        }
-        // Use active workout unit if available, otherwise use gym profile unit
-        return EquipmentLoad(profile: profile, workout: dependencies.activeWorkoutManager.activeWorkout)
-    }
-
-    private var weightUnit: WeightUnit {
-        equipmentLoad.unit
-    }
 
     private var showCalcButton: Bool {
         switch equipment {
@@ -54,17 +24,17 @@ struct WeightInputView: View {
     }
 
     private var isInvalidCableWeight: Bool {
-        guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
+        guard equipment == .cables, let weightValue = weight, weightValue > 0 else {
             return false
         }
-        return !equipmentLoad.on(.cables, exercise: exerciseName).isLoadable(weightValue)
+        return !load.on(.cables, exercise: exerciseName).isLoadable(weightValue)
     }
 
     private var currentWeightBreakdown: (pin: Int, freeWeight: Double)? {
-        guard equipment == .cables, let weightValue = Double(weight), weightValue > 0 else {
+        guard equipment == .cables, let weightValue = weight, weightValue > 0 else {
             return nil
         }
-        if case let .stack(pin, _, freeWeight)? = equipmentLoad.on(.cables, exercise: exerciseName).breakdown(of: weightValue) {
+        if case let .stack(pin, _, freeWeight)? = load.on(.cables, exercise: exerciseName).breakdown(of: weightValue) {
             return (pin, freeWeight)
         }
         return nil
@@ -73,8 +43,7 @@ struct WeightInputView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                TextField("Weight", text: $weight)
-                    .keyboardType(.decimalPad)
+                WeightField($weight)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                     .overlay(
@@ -82,11 +51,11 @@ struct WeightInputView: View {
                             .stroke(isInvalidCableWeight ? Color.orange : Color.clear, lineWidth: 2)
                     )
                     .onChange(of: weight) { _, newValue in
-                        if let weightValue = Double(newValue) {
+                        if let weightValue = newValue {
                             onWeightChanged(weightValue)
                         }
                     }
-                Text(weightUnit.abbreviation)
+                Text(load.unit.abbreviation)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -106,7 +75,7 @@ struct WeightInputView: View {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 8))
                     if breakdown.freeWeight > 0 {
-                        Text("Pin \(breakdown.pin) + \(formatWeight(breakdown.freeWeight))\(weightUnit.abbreviation)")
+                        Text("Pin \(breakdown.pin) + \(load.text(breakdown.freeWeight))")
                             .font(.caption2)
                             .fontWeight(.medium)
                     } else {
@@ -162,46 +131,19 @@ struct CompleteButton: View {
 // MARK: - Timed Exercise Input Components
 
 struct AddedWeightInputView: View {
-    @Environment(DependencyContainer.self) private var dependencies
-    @Binding var weight: String
-    let weightUnitOverride: WeightUnit?
+    @Environment(\.equipmentLoad) private var load
+    @Binding var weight: Double?
     let onWeightChanged: (Double?) -> Void
-
-    init(
-        weight: Binding<String>,
-        weightUnitOverride: WeightUnit? = nil,
-        onWeightChanged: @escaping (Double?) -> Void
-    ) {
-        self._weight = weight
-        self.weightUnitOverride = weightUnitOverride
-        self.onWeightChanged = onWeightChanged
-    }
-
-    private var weightUnit: WeightUnit {
-        if let weightUnitOverride {
-            return weightUnitOverride
-        }
-        // Use active workout unit if available, otherwise use gym profile unit
-        if let activeWorkout = dependencies.activeWorkoutManager.activeWorkout {
-            return activeWorkout.weightUnit
-        }
-        return dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
-    }
 
     var body: some View {
         HStack(spacing: 4) {
-            TextField("Weight", text: $weight)
-                .keyboardType(.decimalPad)
+            WeightField($weight)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 70)
                 .onChange(of: weight) { _, newValue in
-                    if newValue.isEmpty {
-                        onWeightChanged(nil)
-                    } else if let weightValue = Double(newValue) {
-                        onWeightChanged(weightValue)
-                    }
+                    onWeightChanged(newValue)
                 }
-            Text(weightUnit.abbreviation)
+            Text(load.unit.abbreviation)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

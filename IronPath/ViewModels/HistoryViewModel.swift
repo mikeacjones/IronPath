@@ -208,14 +208,4 @@ final class HistoryDetailViewModel {
     func requestDelete() {
         showingDeleteConfirmation = true
     }
-
-    // MARK: - Formatting Helpers
-
-    /// Format volume for display
-    func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.1fK", volume / 1000)
-        }
-        return "\(Int(volume))"
-    }
 }

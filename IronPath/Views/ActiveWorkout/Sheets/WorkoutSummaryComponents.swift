@@ -40,8 +40,8 @@ struct CompletionStatCard: View {
 
 /// A card displaying a personal record achievement
 struct PRCard: View {
+    @Environment(\.equipmentLoad) private var load
     let pr: WorkoutPR
-    let weightUnit: WeightUnit
 
     var body: some View {
         HStack(spacing: 12) {
@@ -85,15 +85,11 @@ struct PRCard: View {
     }
 
     private func formatValue(_ value: Double, for type: WorkoutPR.PRType) -> String {
-        let unit = weightUnit.abbreviation
         switch type {
         case .weight:
-            return "\(formatWeight(value)) \(unit)"
+            return load.text(value)
         case .volume:
-            if value >= 1000 {
-                return String(format: "%.1fK %@", value / 1000, unit)
-            }
-            return "\(formatWeight(value)) \(unit)"
+            return load.volume(value)
         case .reps:
             return "\(Int(value)) reps"
         }
@@ -128,6 +124,7 @@ struct SummarySuccessHeader: View {
 
 /// Grid of workout statistics cards
 struct SummaryStatsGrid: View {
+    @Environment(\.equipmentLoad) private var load
     let workout: Workout
     let estimatedCalories: Int?
     let isEstimatingCalories: Bool
@@ -144,7 +141,7 @@ struct SummaryStatsGrid: View {
 
                 CompletionStatCard(
                     icon: "scalemass.fill",
-                    value: formatVolume(workout.totalVolume),
+                    value: load.volume(workout.totalVolume, showingUnit: false),
                     label: "Volume",
                     color: .purple
                 )
@@ -178,13 +175,6 @@ struct SummaryStatsGrid: View {
             return "\(hours)h \(remainingMinutes)m"
         }
         return "\(minutes)m"
-    }
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.1fK", volume / 1000)
-        }
-        return "\(Int(volume))"
     }
 }
 
@@ -249,7 +239,6 @@ struct AISummarySection: View {
 /// Section displaying personal records achieved
 struct PersonalRecordsSection: View {
     let workoutPRs: [WorkoutPR]
-    let weightUnit: WeightUnit
 
     var body: some View {
         VStack(spacing: 12) {
@@ -263,7 +252,7 @@ struct PersonalRecordsSection: View {
             .padding(.horizontal)
 
             ForEach(workoutPRs) { pr in
-                PRCard(pr: pr, weightUnit: weightUnit)
+                PRCard(pr: pr)
             }
         }
     }

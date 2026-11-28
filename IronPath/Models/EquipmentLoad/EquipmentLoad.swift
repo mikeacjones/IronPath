@@ -61,6 +61,17 @@ struct EquipmentLoad: Sendable {
         return showingUnit ? "\(number) \(unit.abbreviation)" : number
     }
 
+    /// The weight as it is edited in a text field: the locale's decimal separator and no
+    /// grouping, so appending a digit never reflows the digits already typed.
+    func editableText(_ weight: Double) -> String {
+        formatted(weight, places: Self.decimalPlaces(for: weight), grouping: false)
+    }
+
+    /// The locale's decimal separator, which `weight(from:)` reads.
+    var decimalSeparator: String {
+        locale.decimalSeparator ?? "."
+    }
+
     /// "12.5K lbs", "1.2M lbs", or "950 lbs".
     func volume(_ volume: Double, showingUnit: Bool = true) -> String {
         let number: String

@@ -145,6 +145,7 @@ struct CalendarDayView: View {
 // MARK: - Workout Stats Summary View
 
 struct WorkoutStatsSummaryView: View {
+    @Environment(\.equipmentLoad) private var load
     let stats: WorkoutStats
     let weightUnit: WeightUnit?
 
@@ -152,7 +153,7 @@ struct WorkoutStatsSummaryView: View {
         HStack(spacing: 16) {
             StatCard(title: "Total", value: "\(stats.totalWorkouts)", subtitle: "workouts")
             StatCard(title: "This Week", value: "\(stats.workoutsThisWeek)", subtitle: "workouts")
-            StatCard(title: "Volume", value: formatVolume(stats.totalVolume), subtitle: volumeSubtitle)
+            StatCard(title: "Volume", value: load.volume(stats.totalVolume, showingUnit: false), subtitle: volumeSubtitle)
         }
     }
 
@@ -161,15 +162,6 @@ struct WorkoutStatsSummaryView: View {
             return "\(weightUnit.abbreviation) lifted"
         }
         return "mixed units"
-    }
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000000 {
-            return String(format: "%.1fM", volume / 1000000)
-        } else if volume >= 1000 {
-            return String(format: "%.0fK", volume / 1000)
-        }
-        return String(format: "%.0f", volume)
     }
 }
 
@@ -260,7 +252,12 @@ struct WorkoutHistoryCard: View {
                 if let duration = workout.duration {
                     Label("\(Int(duration / 60)) min", systemImage: "clock")
                 }
-                Label("\(formatWeight(workout.totalVolume)) \(workout.weightUnit.abbreviation)", systemImage: "scalemass")
+                Label {
+                    VolumeText(workout.totalVolume)
+                        .equipmentLoad(showing: workout)
+                } icon: {
+                    Image(systemName: "scalemass")
+                }
                 if let calories = workout.estimatedCalories {
                     Label("\(calories) cal", systemImage: "flame")
                 }
@@ -331,7 +328,12 @@ struct WorkoutHistoryRow: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Label("\(formatWeight(workout.totalVolume)) \(workout.weightUnit.abbreviation)", systemImage: "scalemass")
+                Label {
+                    VolumeText(workout.totalVolume)
+                        .equipmentLoad(showing: workout)
+                } icon: {
+                    Image(systemName: "scalemass")
+                }
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

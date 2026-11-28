@@ -120,11 +120,13 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         )
     }
 
-    /// Human-readable description of the weight stack
-    func stackDescription(unit: WeightUnit) -> String {
-        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight))\(unit.abbreviation)" }.joined(separator: " + ")
+    /// Human-readable description of the weight stack. `formatWeight` writes each number
+    /// without its unit: screens pass the locale's style, text sent to a language model
+    /// passes `EquipmentLoad.promptText`.
+    func stackDescription(unit: WeightUnit, formatWeight: (Double) -> String) -> String {
+        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight)) \(unit.abbreviation)" }.joined(separator: " + ")
         if !freeWeights.isEmpty {
-            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight))\(unit.abbreviation)" }.joined(separator: ", ")
+            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight)) \(unit.abbreviation)" }.joined(separator: ", ")
             desc += " + free: \(freeWeightStr)"
         }
         return desc
@@ -164,10 +166,6 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         }
 
         return nil
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: .pounds, includeUnit: false)
     }
 
     // MARK: - Migration from old format

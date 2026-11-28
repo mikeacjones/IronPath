@@ -6,42 +6,31 @@ struct PlateCalculatorView: View {
     let totalWeight: Double
     let equipment: Equipment
     let exerciseName: String
-    let weightUnitOverride: WeightUnit?
     let previousWeight: Double?
 
     init(
         totalWeight: Double,
         equipment: Equipment,
         exerciseName: String,
-        weightUnitOverride: WeightUnit? = nil,
         previousWeight: Double? = nil
     ) {
         self.totalWeight = totalWeight
         self.equipment = equipment
         self.exerciseName = exerciseName
-        self.weightUnitOverride = weightUnitOverride
         self.previousWeight = previousWeight
     }
 
     @Environment(\.dismiss) var dismiss
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var savedLoad
     @State private var settings = GymSettings.shared
     @State private var showingPlateEditor = false
-    @State private var customWeightText: String = ""
+    @State private var customWeight: Double?
     @State private var localMachineWeight: Double = 0
     @State private var localIsSingleSided: Bool = false
 
     private var activeProfile: GymProfile {
         dependencies.gymProfileManager.activeProfile ?? .defaultProfile
-    }
-
-    /// Equipment Load as saved in the active Gym Profile
-    private var savedLoad: EquipmentLoad {
-        if let weightUnitOverride {
-            return EquipmentLoad(profile: activeProfile, unit: weightUnitOverride)
-        }
-        // Use active workout unit if available, otherwise use gym profile unit
-        return EquipmentLoad(profile: activeProfile, workout: dependencies.activeWorkoutManager.activeWorkout)
     }
 
     private var weightUnit: WeightUnit {
@@ -63,6 +52,10 @@ struct PlateCalculatorView: View {
 
     private var station: EquipmentLoad.Station {
         equipmentLoad.on(equipment, exercise: exerciseName)
+    }
+
+    private var barWeightPresets: [Double] {
+        GymProfile.barWeightPresets(for: weightUnit)
     }
 
     private var machineWeightLabel: String {
@@ -160,12 +153,13 @@ struct PlateCalculatorView: View {
             }
             .sheet(isPresented: $showingPlateEditor) {
                 AvailablePlatesEditor(exerciseName: exerciseName)
+                    .equipmentLoadEditingActiveGymProfile()
             }
             .onAppear {
                 localMachineWeight = savedLoad.on(equipment, exercise: exerciseName).baseWeight ?? 0
                 localIsSingleSided = settings.isSingleSided(for: exerciseName)
-                if ![0.0, 20.0, 35.0, 45.0].contains(localMachineWeight) {
-                    customWeightText = formatWeight(localMachineWeight)
+                if !barWeightPresets.contains(localMachineWeight) {
+                    customWeight = localMachineWeight
                 }
             }
         }
@@ -176,7 +170,7 @@ struct PlateCalculatorView: View {
             Text("Total Weight")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("\(formatWeight(totalWeight)) \(weightUnit.abbreviation)")
+            WeightText(totalWeight)
                 .font(.system(size: 48, weight: .bold))
             Text(equipmentLabel)
                 .font(.caption)
@@ -197,12 +191,12 @@ struct PlateCalculatorView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 8) {
-                ForEach([0.0, 20.0, 35.0, 45.0], id: \.self) { weight in
+                ForEach(barWeightPresets, id: \.self) { weight in
                     Button {
                         localMachineWeight = weight
                         saveMachineWeight()
                     } label: {
-                        Text("\(formatWeight(weight))")
+                        WeightText(weight, showingUnit: false)
                             .font(.subheadline)
                             .fontWeight(localMachineWeight == weight ? .bold : .regular)
                             .frame(minWidth: 44)
@@ -219,12 +213,11 @@ struct PlateCalculatorView: View {
                 Text("Custom:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField("", text: $customWeightText)
-                    .keyboardType(.decimalPad)
+                WeightField($customWeight, placeholder: "")
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
-                    .onChange(of: customWeightText) { _, newValue in
-                        if let weight = Double(newValue) {
+                    .onChange(of: customWeight) { _, newValue in
+                        if let weight = newValue {
                             localMachineWeight = weight
                             saveMachineWeight()
                         }
@@ -265,7 +258,7 @@ struct PlateCalculatorView: View {
             Text(localIsSingleSided ? "Total Plate Weight" : "Each Side")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("\(WeightConverter.format(weightPerSide, unit: weightUnit, includeUnit: false)) \(weightUnit.abbreviation)")
+            WeightText(weightPerSide)
                 .font(.title)
                 .fontWeight(.semibold)
         }
@@ -286,7 +279,7 @@ struct PlateCalculatorView: View {
                     HStack {
                         PlateVisual(weight: plate)
                         Spacer()
-                        Text("\(formatWeight(plate)) \(weightUnit.abbreviation)")
+                        WeightText(plate)
                             .fontWeight(.medium)
                         Text("× \(count)")
                             .foregroundStyle(.secondary)
@@ -318,7 +311,7 @@ struct PlateCalculatorView: View {
                 HStack {
                     PlateVisual(weight: plate)
                     Spacer()
-                    Text("\(formatWeight(plate)) \(weightUnit.abbreviation)")
+                    WeightText(plate)
                         .fontWeight(.medium)
                     Text(change > 0 ? "+ \(change)" : "- \(abs(change))")
                         .foregroundStyle(change > 0 ? .green : .orange)
@@ -339,7 +332,7 @@ struct PlateCalculatorView: View {
             HStack {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
-                Text("Can't make \(WeightConverter.format(totalWeight, unit: weightUnit, includeUnit: false)) \(weightUnit.abbreviation) exactly; showing nearest: \(WeightConverter.format(shownWeight, unit: weightUnit, includeUnit: false)) \(weightUnit.abbreviation)")
+                Text("Can't make \(savedLoad.text(totalWeight)) exactly; showing nearest: \(savedLoad.text(shownWeight))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -364,7 +357,7 @@ struct PlateCalculatorView: View {
                                     .foregroundStyle(.blue)
                             }
                         }
-                        Text(currentPlates.map { formatWeight($0.weight) }.joined(separator: ", ") + " \(weightUnit.abbreviation)")
+                        Text(currentPlates.map { savedLoad.text($0.weight, showingUnit: false) }.joined(separator: ", ") + " \(weightUnit.abbreviation)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -391,12 +384,8 @@ struct PlateCalculatorView: View {
             WeightUnit.convert(localMachineWeight, from: weightUnit, to: activeProfile.preferredWeightUnit),
             for: exerciseName
         )
-        if [0.0, 20.0, 35.0, 45.0].contains(localMachineWeight) {
-            customWeightText = ""
+        if barWeightPresets.contains(localMachineWeight) {
+            customWeight = nil
         }
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }

@@ -225,9 +225,9 @@ class WorkoutDataManager {
         return String(format: "%.0f", seconds)
     }
 
-    /// Format weight for CSV export (preserves decimals when present)
+    /// Format weight for CSV export: a "." separator and no grouping, whatever the device locale
     private func formatWeightForCSV(_ weight: Double, unit: WeightUnit) -> String {
-        WeightConverter.format(weight, unit: unit, includeUnit: false)
+        EquipmentLoad(profile: .defaultProfile, unit: unit).promptText(weight)
     }
 
     /// Get workout by ID

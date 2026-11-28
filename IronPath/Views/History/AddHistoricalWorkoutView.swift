@@ -4,6 +4,7 @@ struct AddHistoricalWorkoutView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var load
     var onSave: () -> Void
 
     @State private var workoutName = ""
@@ -35,6 +36,11 @@ struct AddHistoricalWorkoutView: View {
     }
 
     var body: some View {
+        editor
+            .equipmentLoad(showing: editorViewModel.workout)
+    }
+
+    private var editor: some View {
         NavigationStack {
             Form {
                 Section("Workout Details") {
@@ -135,7 +141,6 @@ struct AddHistoricalWorkoutView: View {
                         editorViewModel.updateExercise(updatedExercise)
                         selectedExercise = nil
                     },
-                    workoutWeightUnit: editorViewModel.workout.weightUnit,
                     isLiveWorkout: false,
                     isPendingWorkout: true,
                     showVideosOverride: false,
@@ -178,7 +183,7 @@ struct AddHistoricalWorkoutView: View {
             completedAt: workoutDate,
             notes: notes,
             isDeload: isDeload,
-            weightUnit: dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+            weightUnit: load.unit
         )
 
         WorkoutDataManager.shared.saveWorkout(workout)

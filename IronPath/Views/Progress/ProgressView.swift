@@ -4,14 +4,11 @@ import SwiftUI
 
 struct ProgressTabView: View {
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var load
 
     @State private var workouts: [Workout] = []
     @State private var personalRecords: [PersonalRecord] = []
     @State private var selectedExercise: String?
-
-    private var weightUnit: WeightUnit {
-        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
-    }
 
     var exerciseNames: [String] {
         var names = Set<String>()
@@ -46,11 +43,11 @@ struct ProgressTabView: View {
                 } else {
                     VStack(spacing: 20) {
                         // Volume chart
-                        VolumeChartView(workouts: workouts, weightUnit: weightUnit)
+                        VolumeChartView(workouts: workouts)
                             .padding(.horizontal)
 
                         // Personal Records
-                        PRSectionView(records: personalRecords, weightUnit: weightUnit)
+                        PRSectionView(records: personalRecords)
                             .padding(.horizontal)
 
                         // Exercise picker for specific progress
@@ -58,8 +55,7 @@ struct ProgressTabView: View {
                             ExerciseProgressSection(
                                 exerciseNames: exerciseNames,
                                 selectedExercise: $selectedExercise,
-                                workouts: workouts,
-                                weightUnit: weightUnit
+                                workouts: workouts
                             )
                             .padding(.horizontal)
                         }
@@ -91,7 +87,7 @@ struct ProgressTabView: View {
                           let reps = set.actualReps,
                           set.isCompleted else { continue }
 
-                    let convertedWeight = WeightUnit.convert(weight, from: workout.weightUnit, to: weightUnit)
+                    let convertedWeight = load.weight(weight, from: workout.weightUnit)
                     let currentPR = prs[exerciseName]
 
                     // Check if this is a new max weight
@@ -124,8 +120,8 @@ struct PersonalRecord: Identifiable {
 // MARK: - Volume Chart View
 
 struct VolumeChartView: View {
+    @Environment(\.equipmentLoad) private var load
     let workouts: [Workout]
-    let weightUnit: WeightUnit
 
     var weeklyVolume: [(week: String, volume: Double)] {
         let calendar = Calendar.current
@@ -134,7 +130,7 @@ struct VolumeChartView: View {
         for workout in workouts {
             guard let completedAt = workout.completedAt else { continue }
             let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: completedAt))!
-            let displayVolume = WeightUnit.convert(workout.totalVolume, from: workout.weightUnit, to: weightUnit)
+            let displayVolume = load.weight(workout.totalVolume, from: workout.weightUnit)
             volumeByWeek[weekStart, default: 0] += displayVolume
         }
 
@@ -161,7 +157,7 @@ struct VolumeChartView: View {
                 HStack(alignment: .bottom, spacing: 8) {
                     ForEach(weeklyVolume, id: \.week) { data in
                         VStack(spacing: 4) {
-                            Text(formatVolume(data.volume))
+                            VolumeText(data.volume, showingUnit: false)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
 
@@ -189,20 +185,12 @@ struct VolumeChartView: View {
         formatter.dateFormat = "M/d"
         return formatter.string(from: date)
     }
-
-    private func formatVolume(_ volume: Double) -> String {
-        if volume >= 1000 {
-            return String(format: "%.0fK", volume / 1000)
-        }
-        return String(format: "%.0f", volume)
-    }
 }
 
 // MARK: - PR Section View
 
 struct PRSectionView: View {
     let records: [PersonalRecord]
-    let weightUnit: WeightUnit
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -223,7 +211,7 @@ struct PRSectionView: View {
                     .padding(.vertical, 20)
             } else {
                 ForEach(records.prefix(5)) { record in
-                    PRRowView(record: record, weightUnit: weightUnit)
+                    PRRowView(record: record)
                 }
 
                 if records.count > 5 {
@@ -243,8 +231,8 @@ struct PRSectionView: View {
 // MARK: - PR Row View
 
 struct PRRowView: View {
+    @Environment(\.equipmentLoad) private var load
     let record: PersonalRecord
-    let weightUnit: WeightUnit
 
     var body: some View {
         HStack {
@@ -259,7 +247,7 @@ struct PRRowView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(formatWeight(record.weight)) \(weightUnit.abbreviation) × \(record.reps)")
+                Text("\(load.text(record.weight)) × \(record.reps)")
                     .font(.subheadline)
                     .fontWeight(.medium)
 
@@ -275,10 +263,10 @@ struct PRRowView: View {
 // MARK: - Exercise Progress Section
 
 struct ExerciseProgressSection: View {
+    @Environment(\.equipmentLoad) private var load
     let exerciseNames: [String]
     @Binding var selectedExercise: String?
     let workouts: [Workout]
-    let weightUnit: WeightUnit
 
     var exerciseHistory: [(date: Date, weight: Double, reps: Int)] {
         guard let exerciseName = selectedExercise else { return [] }
@@ -293,7 +281,7 @@ struct ExerciseProgressSection: View {
                           set.isCompleted,
                           let date = set.completedAt ?? workout.completedAt else { continue }
 
-                    let convertedWeight = WeightUnit.convert(weight, from: workout.weightUnit, to: weightUnit)
+                    let convertedWeight = load.weight(weight, from: workout.weightUnit)
                     history.append((date: date, weight: convertedWeight, reps: reps))
                 }
             }
@@ -348,7 +336,7 @@ struct ExerciseProgressSection: View {
                         HStack {
                             Text("Max Weight:")
                                 .foregroundStyle(.secondary)
-                            Text("\(formatWeight(maxWeight)) \(weightUnit.abbreviation)")
+                            WeightText(maxWeight)
                                 .fontWeight(.bold)
                         }
                         .font(.subheadline)
@@ -363,7 +351,7 @@ struct ExerciseProgressSection: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Spacer()
-                                Text("\(formatWeight(entry.weight)) \(weightUnit.abbreviation) × \(entry.reps)")
+                                Text("\(load.text(entry.weight)) × \(entry.reps)")
                                     .font(.caption)
                                     .fontWeight(.medium)
                             }

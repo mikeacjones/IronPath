@@ -8,7 +8,8 @@ struct AvailablePlatesEditor: View {
     private let gymSettings: GymSettingsProviding
 
     @Environment(\.dismiss) var dismiss
-    @State private var newPlateWeight: String = ""
+    @Environment(\.equipmentLoad) private var load
+    @State private var newPlateWeight: Double?
     @State private var newPlateCount: String = ""
     @State private var localPlates: [AvailablePlate] = []
 
@@ -18,7 +19,7 @@ struct AvailablePlatesEditor: View {
     }
 
     private var weightUnit: WeightUnit {
-        gymSettings.preferredWeightUnit
+        load.unit
     }
 
     private var hasCustomConfig: Bool {
@@ -72,7 +73,6 @@ struct AvailablePlatesEditor: View {
             ForEach(Array(localPlates.enumerated()), id: \.element.weight) { index, _ in
                 PlateRowEditor(
                     plate: $localPlates[index],
-                    weightUnit: weightUnit,
                     onUpdate: saveChanges
                 )
             }
@@ -90,11 +90,10 @@ struct AvailablePlatesEditor: View {
     private var addPlateSection: some View {
         Section {
             HStack {
-                TextField("Weight", text: $newPlateWeight)
-                    .keyboardType(.decimalPad)
+                WeightField($newPlateWeight)
                     .frame(width: 80)
 
-                Text(gymSettings.preferredWeightUnit.abbreviation)
+                Text(weightUnit.abbreviation)
                     .foregroundStyle(.secondary)
 
                 Spacer()
@@ -114,7 +113,7 @@ struct AvailablePlatesEditor: View {
                         .font(.title2)
                         .foregroundStyle(.green)
                 }
-                .disabled(newPlateWeight.isEmpty)
+                .disabled(newPlateWeight == nil)
             }
         } header: {
             Text("Add Plate")
@@ -139,16 +138,12 @@ struct AvailablePlatesEditor: View {
             }
             .foregroundStyle(.orange)
         } footer: {
-            if weightUnit == .kilograms {
-                Text("Standard: 20, 15, 10, 5, 2.5, 1.25 kg (unlimited)")
-            } else {
-                Text("Standard: 45, 35, 25, 10, 5, 2.5 lbs (unlimited)")
-            }
+            Text("Standard: \(GymSettings.standardPlatesForUnit(weightUnit).map { load.text($0.weight, showingUnit: false) }.joined(separator: ", ")) \(weightUnit.abbreviation) (unlimited)")
         }
     }
 
     private func addPlate() {
-        guard let weight = Double(newPlateWeight), weight > 0 else { return }
+        guard let weight = newPlateWeight, weight > 0 else { return }
 
         let count = Int(newPlateCount) ?? 0
 
@@ -159,7 +154,7 @@ struct AvailablePlatesEditor: View {
             localPlates.sort { $0.weight > $1.weight }
         }
         saveChanges()
-        newPlateWeight = ""
+        newPlateWeight = nil
         newPlateCount = ""
     }
 
@@ -172,7 +167,6 @@ struct AvailablePlatesEditor: View {
 
 struct PlateRowEditor: View {
     @Binding var plate: AvailablePlate
-    let weightUnit: WeightUnit
     let onUpdate: () -> Void
 
     @State private var countText: String = ""
@@ -181,7 +175,7 @@ struct PlateRowEditor: View {
     var body: some View {
         HStack {
             PlateVisual(weight: plate.weight)
-            Text("\(formatWeight(plate.weight)) \(weightUnit.abbreviation)")
+            WeightText(plate.weight)
                 .fontWeight(.medium)
 
             Spacer()
@@ -212,10 +206,6 @@ struct PlateRowEditor: View {
         .onAppear {
             countText = plate.count > 0 ? String(plate.count) : ""
         }
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }
 

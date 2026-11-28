@@ -10,6 +10,8 @@ struct IronPathApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // Inside the environment calls below: it reads the dependency container from them
+                .providingActiveEquipmentLoad()
                 .environment(appState)
                 .environment(dependencyContainer)
                 .environment(\.dependencyContainer, dependencyContainer)

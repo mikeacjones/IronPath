@@ -8,10 +8,10 @@
 | `Exercise.swift` | Exercise, MuscleGroup, Equipment enums | Adding exercise types, muscle groups |
 | `UserProfile.swift` | UserProfile, WorkoutPreferences, FitnessGoal | Modifying user settings, preferences |
 | `GymProfile.swift` | GymProfile, GymSettings, equipment availability | Multi-gym support, equipment config |
-| `WeightUnit.swift` | WeightUnit enum, conversion helpers, formatWeight() | Weight display, unit conversion |
+| `WeightUnit.swift` | WeightUnit enum and the conversion factors | Unit conversion |
 | `ExerciseGroup.swift` | Supersets, circuits, giant sets grouping | Implementing grouped exercises |
 | `AdvancedSetTypes.swift` | Drop sets, rest-pause, warmup set configs | Adding advanced set features |
-| `EquipmentLoad/` | Equipment Load: loadable weights, plate breakdowns, weight show/read (`EquipmentLoad.swift`, loading rules in `LoadingRules.swift`) | Rounding to loadable weights, plate math, unit in effect, Gym Profile unit change |
+| `EquipmentLoad/` | Equipment Load: loadable weights, plate breakdowns, weight show/read (`EquipmentLoad.swift`, loading rules in `LoadingRules.swift`, text-field edit rules in `WeightFieldModel.swift`) | Rounding to loadable weights, plate math, unit in effect, Gym Profile unit change |
 | `CableMachineConfig.swift` | Cable machine weight stack settings | Cable calculator, equipment config |
 | `CustomEquipment.swift` | User-defined equipment types | Custom equipment feature |
 | `ExercisePreference.swift` | Per-exercise user preferences | Exercise customization |

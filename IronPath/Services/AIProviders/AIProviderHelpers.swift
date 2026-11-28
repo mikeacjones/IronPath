@@ -72,6 +72,12 @@ enum AIProviderHelpers {
 
     // MARK: - Prompt Building
 
+    /// Weights in a prompt are written in `unit` with a "." and no grouping, which does not
+    /// depend on any Gym Profile.
+    private static func promptLoad(for unit: WeightUnit) -> EquipmentLoad {
+        EquipmentLoad(profile: .defaultProfile, unit: unit)
+    }
+
     /// Build prompt for exercise replacement
     static func buildExerciseReplacementPrompt(
         exercise: WorkoutExercise,
@@ -84,7 +90,8 @@ enum AIProviderHelpers {
             .filter { $0.id != exercise.id }
             .map { $0.exercise.name }
 
-        let weightStr = exercise.sets.first?.weight.map { currentWorkout.weightUnit.formatWithSpace($0) } ?? "not specified"
+        let promptLoad = Self.promptLoad(for: currentWorkout.weightUnit)
+        let weightStr = exercise.sets.first?.weight.map { "\(promptLoad.promptText($0)) \(currentWorkout.weightUnit.abbreviation)" } ?? "not specified"
 
         var prompt = """
         Find a replacement for the exercise "\(exercise.exercise.name)".
@@ -183,6 +190,7 @@ enum AIProviderHelpers {
         personalRecords: [WorkoutPR]
     ) -> String {
         let weightUnit = workout.weightUnit
+        let promptLoad = Self.promptLoad(for: weightUnit)
 
         var prompt = "Generate a brief, encouraging summary (2-3 sentences) for this completed workout:\n\n"
 
@@ -200,7 +208,7 @@ enum AIProviderHelpers {
 
             prompt += "- \(exercise.exercise.name): "
             let setDescriptions = completedSets.map { set -> String in
-                let weight = set.weight.map { weightUnit.format($0) } ?? "bodyweight"
+                let weight = set.weight.map { "\(promptLoad.promptText($0)) \(weightUnit.abbreviation)" } ?? "bodyweight"
                 let reps = set.actualReps ?? set.targetReps
                 return "\(weight) x \(reps)"
             }
@@ -215,9 +223,9 @@ enum AIProviderHelpers {
                 let valueStr: String
                 switch pr.type {
                 case .weight:
-                    valueStr = weightUnit.format(pr.newValue)
+                    valueStr = "\(promptLoad.promptText(pr.newValue)) \(weightUnit.abbreviation)"
                 case .volume:
-                    valueStr = "\(weightUnit.format(pr.newValue)) total volume"
+                    valueStr = "\(promptLoad.promptText(pr.newValue)) \(weightUnit.abbreviation) total volume"
                 case .reps:
                     valueStr = "\(Int(pr.newValue)) reps"
                 }

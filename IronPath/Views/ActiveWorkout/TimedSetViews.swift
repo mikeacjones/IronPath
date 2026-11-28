@@ -17,10 +17,9 @@ struct TimedSetRow: View {
     let onSetCompleted: (() -> Void)?
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
-    let weightUnit: WeightUnit
 
     @Environment(DependencyContainer.self) private var dependencies
-    @State private var addedWeightString: String = ""
+    @State private var addedWeight: Double?
     @State private var secondsString: String = ""
     @State private var restTimerManager = RestTimerManager.shared
 
@@ -54,8 +53,7 @@ struct TimedSetRow: View {
             } else {
                 // Show input fields for planning
                 AddedWeightInputView(
-                    weight: $addedWeightString,
-                    weightUnitOverride: weightUnit,
+                    weight: $addedWeight,
                     onWeightChanged: { newWeight in
                         // Propagate to subsequent sets
                         onAddedWeightChanged?(setIndex, newWeight)
@@ -103,11 +101,8 @@ struct TimedSetRow: View {
             }
         }
         .onChange(of: set.timedSetConfig?.addedWeight) { _, newWeight in
-            if !isCompleted {
-                let newWeightString = newWeight.map { formatWeight($0) } ?? ""
-                if addedWeightString != newWeightString {
-                    addedWeightString = newWeightString
-                }
+            if !isCompleted, addedWeight != newWeight {
+                addedWeight = newWeight
             }
         }
     }
@@ -134,7 +129,7 @@ struct TimedSetRow: View {
                 if let weight = config.addedWeight, weight > 0 {
                     Text("•")
                         .foregroundStyle(.secondary)
-                    Text("\(formatWeight(weight)) \(weightUnit.abbreviation)")
+                    WeightText(weight)
                         .font(.body)
                 }
             }
@@ -145,9 +140,7 @@ struct TimedSetRow: View {
 
     private func initializeFields() {
         if let config = timedConfig {
-            if let weight = config.addedWeight {
-                addedWeightString = formatWeight(weight)
-            }
+            addedWeight = config.addedWeight
             secondsString = "\(Int(config.targetDuration))"
         }
     }
@@ -159,10 +152,6 @@ struct TimedSetRow: View {
             updatedSet.timedSetConfig?.actualDuration = nil
             onUpdate(updatedSet)
         }
-    }
-
-    private func formatWeight(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: weightUnit, includeUnit: false)
     }
 }
 

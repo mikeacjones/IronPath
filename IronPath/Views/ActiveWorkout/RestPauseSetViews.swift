@@ -13,12 +13,12 @@ struct RestPauseSetRow: View {
     let onSetCompleted: (() -> Void)?
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
-    let weightUnit: WeightUnit
 
     private let gymSettings: GymSettingsProviding
 
+    @Environment(\.equipmentLoad) private var load
     @State private var localConfig: RestPauseConfig
-    @State private var weight: String
+    @State private var weight: Double?
     @State private var showEditSheet = false
     @State private var activePauseTimer: Int? = nil
     @State private var restTimerManager = RestTimerManager.shared
@@ -34,7 +34,6 @@ struct RestPauseSetRow: View {
         onSetCompleted: (() -> Void)? = nil,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
-        weightUnit: WeightUnit = .pounds,
         gymSettings: GymSettingsProviding? = nil
     ) {
         self.set = set
@@ -47,10 +46,9 @@ struct RestPauseSetRow: View {
         self.onSetCompleted = onSetCompleted
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
-        self.weightUnit = weightUnit
         self.gymSettings = gymSettings ?? GymSettings.shared
         _localConfig = State(initialValue: set.restPauseConfig ?? RestPauseConfig())
-        _weight = State(initialValue: set.weight.map { formatWeight($0) } ?? "")
+        _weight = State(initialValue: set.weight)
     }
 
     var isCompleted: Bool {
@@ -92,19 +90,18 @@ struct RestPauseSetRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                TextField(weightUnit.abbreviation, text: $weight)
-                    .keyboardType(.decimalPad)
+                WeightField($weight, placeholder: load.unit.abbreviation)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
                     .onChange(of: weight) { _, newValue in
-                        if let weightValue = Double(newValue) {
+                        if let weightValue = newValue {
                             var updatedSet = set
                             updatedSet.weight = weightValue
                             onUpdate(updatedSet)
                         }
                     }
 
-                Text(weightUnit.abbreviation)
+                Text(load.unit.abbreviation)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

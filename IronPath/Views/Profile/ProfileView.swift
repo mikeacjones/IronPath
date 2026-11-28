@@ -45,6 +45,7 @@ struct ProfileView: View {
             }
             .sheet(isPresented: $showingGymSettings) {
                 GymEquipmentSettingsView()
+                    .equipmentLoadEditingActiveGymProfile()
             }
             .sheet(isPresented: $showingNewGymProfile) {
                 GymProfileEditorView(

@@ -179,11 +179,12 @@ class AgentToolExecutor {
         let exerciseName = call.input["exercise_name"] as? String
 
         let config = gymSettings.cableConfig(for: exerciseName ?? "")
+        let load = EquipmentLoad(profile: GymProfileManager.shared.activeProfile ?? .defaultProfile, unit: weightUnit)
 
         let content: [String: Any] = [
             "exerciseName": exerciseName ?? "default",
             "availableWeights": config.availableWeights,
-            "stackDescription": config.stackDescription(unit: weightUnit),
+            "stackDescription": config.stackDescription(unit: weightUnit, formatWeight: load.promptText),
             "unit": weightUnit.abbreviation
         ]
 

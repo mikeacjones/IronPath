@@ -22,9 +22,8 @@ struct AdvancedSetRowView: View {
     let workingSetNumber: Int?
     let previousSetWeight: Double?
     let isFirstIncompleteSet: Bool
-    let weightUnit: WeightUnit
 
-    @State private var weight: String
+    @State private var weight: Double?
     @State private var reps: String
     @State private var isCompleted: Bool
     @State private var showPlateCalculator: Bool = false
@@ -51,8 +50,7 @@ struct AdvancedSetRowView: View {
         isPendingWorkout: Bool = false,
         workingSetNumber: Int? = nil,
         previousSetWeight: Double? = nil,
-        isFirstIncompleteSet: Bool = false,
-        weightUnit: WeightUnit = .pounds
+        isFirstIncompleteSet: Bool = false
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -72,14 +70,13 @@ struct AdvancedSetRowView: View {
         self.workingSetNumber = workingSetNumber
         self.previousSetWeight = previousSetWeight
         self.isFirstIncompleteSet = isFirstIncompleteSet
-        self.weightUnit = weightUnit
 
         let suggestedWeight = WorkoutDataManager.shared.getSuggestedWeight(
             for: exerciseName,
             targetReps: set.targetReps
         )
 
-        _weight = State(initialValue: set.weight.map { formatWeight($0) } ?? suggestedWeight.map { formatWeight($0) } ?? "")
+        _weight = State(initialValue: set.weight ?? suggestedWeight)
         _reps = State(initialValue: isPendingWorkout ? String(set.targetReps) : (set.actualReps.map { String($0) } ?? String(set.targetReps)))
         _isCompleted = State(initialValue: set.isCompleted)
     }
@@ -130,8 +127,7 @@ struct AdvancedSetRowView: View {
                     isLiveWorkout: isLiveWorkout,
                     isPendingWorkout: isPendingWorkout,
                     workingSetNumber: workingSetNumber,
-                    previousSetWeight: previousSetWeight,
-                    weightUnit: weightUnit
+                    previousSetWeight: previousSetWeight
                 )
 
             case .warmup:
@@ -148,8 +144,7 @@ struct AdvancedSetRowView: View {
                     isLastSet: isLastSet,
                     onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout,
-                    weightUnit: weightUnit
+                    isPendingWorkout: isPendingWorkout
                 )
 
             case .dropSet:
@@ -163,8 +158,7 @@ struct AdvancedSetRowView: View {
                     isLastSet: isLastSet,
                     onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout,
-                    weightUnit: weightUnit
+                    isPendingWorkout: isPendingWorkout
                 )
 
             case .restPause:
@@ -178,8 +172,7 @@ struct AdvancedSetRowView: View {
                     suppressRestTimer: suppressRestTimer,
                     onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout,
-                    weightUnit: weightUnit
+                    isPendingWorkout: isPendingWorkout
                 )
 
             case .timed:
@@ -195,8 +188,7 @@ struct AdvancedSetRowView: View {
                     isLastSet: isLastSet,
                     onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout,
-                    weightUnit: weightUnit
+                    isPendingWorkout: isPendingWorkout
                 )
             }
 
@@ -232,11 +224,8 @@ struct AdvancedSetRowView: View {
                 .stroke(borderColor, lineWidth: borderWidth)
         )
         .onChange(of: set.weight) { _, newWeight in
-            if !isCompleted, let newWeight = newWeight {
-                let newWeightString = formatWeight(newWeight)
-                if weight != newWeightString {
-                    weight = newWeightString
-                }
+            if !isCompleted, let newWeight = newWeight, weight != newWeight {
+                weight = newWeight
             }
         }
         .onChange(of: set.actualReps) { _, newReps in

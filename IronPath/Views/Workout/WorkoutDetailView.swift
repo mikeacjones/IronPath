@@ -45,6 +45,11 @@ struct WorkoutDetailView: View {
     }
 
     var body: some View {
+        editor
+            .equipmentLoad(showing: editorViewModel.workout)
+    }
+
+    private var editor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Deload banner with option to switch to normal
@@ -189,7 +194,6 @@ struct WorkoutDetailView: View {
                     editorViewModel.updateExercise(updatedExercise)
                     selectedExercise = nil
                 },
-                workoutWeightUnit: editorViewModel.workout.weightUnit,
                 isLiveWorkout: false,
                 isPendingWorkout: true,
                 showVideosOverride: false,

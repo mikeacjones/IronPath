@@ -80,7 +80,17 @@ struct GymProfileEditorView: View {
         profile != nil
     }
 
+    /// Weights on this screen are in the unit being picked, not the active workout's
+    private var load: EquipmentLoad {
+        EquipmentLoad(profile: profile ?? .defaultProfile, unit: preferredWeightUnit)
+    }
+
     var body: some View {
+        editor
+            .equipmentLoad(editing: profile, unit: preferredWeightUnit)
+    }
+
+    private var editor: some View {
         NavigationStack {
             Form {
                 Section("Profile Info") {
@@ -153,7 +163,12 @@ struct GymProfileEditorView: View {
                 }
 
                 Section("Quick Settings") {
-                    Stepper("Max Dumbbell: \(formatWeight(dumbbellMaxWeight)) \(preferredWeightUnit.abbreviation)", value: $dumbbellMaxWeight, in: 10...200, step: 10)
+                    Stepper(
+                        "Max Dumbbell: \(load.text(dumbbellMaxWeight))",
+                        value: $dumbbellMaxWeight,
+                        in: GymProfile.dumbbellMaxWeightRange(for: preferredWeightUnit),
+                        step: GymProfile.dumbbellMaxWeightStep(for: preferredWeightUnit)
+                    )
                 }
 
                 if isEditing && onDelete != nil {

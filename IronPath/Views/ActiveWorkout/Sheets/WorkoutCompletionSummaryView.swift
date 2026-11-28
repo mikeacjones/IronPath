@@ -23,6 +23,11 @@ struct WorkoutCompletionSummaryView: View {
     @State private var isGeneratingAISummary = false
 
     var body: some View {
+        summary
+            .equipmentLoad(showing: workout)
+    }
+
+    private var summary: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
@@ -46,10 +51,7 @@ struct WorkoutCompletionSummaryView: View {
                     }
 
                     if !workoutPRs.isEmpty {
-                        PersonalRecordsSection(
-                            workoutPRs: workoutPRs,
-                            weightUnit: workout.weightUnit
-                        )
+                        PersonalRecordsSection(workoutPRs: workoutPRs)
                     }
 
                     AppleHealthExportSection(

@@ -54,6 +54,10 @@ final class IronPathUITests: XCTestCase {
         attachScreenshot(app, "garbage-after-complete")
         attachHierarchy(app, "garbage-tree")
         XCTAssertTrue(app.staticTexts["Log Sets"].exists, "app should still be on the exercise sheet")
+        let shown = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: 0).value as? String ?? ""
+        XCTAssertFalse(shown.contains("-") || shown.contains("e"), "weight field kept garbage: \(shown)")
+        let propagated = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: 1).value as? String ?? ""
+        XCTAssertFalse(propagated.contains("-"), "garbage propagated to set 2: \(propagated)")
     }
 
     private func runDecimalWeightFlow(app: XCUIApplication, typed: String, shown: String) {
@@ -122,6 +126,35 @@ final class EquipmentLoadUITests: XCTestCase {
         set2.typeText("5")
         attachHierarchy(app, "after-type-set2")
         attachScreenshot(app, "after-type-set2")
+    }
+
+    /// A workout built in lbs, then the gym switched to kg before starting: the workout
+    /// keeps lbs, so the cable calculator must show the kg stack converted to lbs.
+    func testCableCalculatorInLbsWorkoutAtKgGym() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.completeOnboardingIfNeeded()
+        app.tab("Workout")
+        app.buttons["build_your_own_button"].tap()
+        app.buttons["Add Exercise"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Cable Flyes")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cable Flyes'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        app.setGymUnitToKilograms()
+        app.tab("Workout")
+        app.buttons["Start Workout"].tap()
+        app.openExercise("Cable Flyes")
+        attachScreenshot(app, "cable-exercise")
+        let weight = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: 0)
+        weight.tap()
+        weight.typeText("50")
+        app.buttons.matching(identifier: "slider.horizontal.3").element(boundBy: 0).tap()
+        sleep(1)
+        attachScreenshot(app, "cable-calc")
+        attachHierarchy(app, "cable-calc-tree")
     }
 
     /// Switch the gym to kg, then use the plate calculator in a kg workout.

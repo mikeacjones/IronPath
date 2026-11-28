@@ -33,6 +33,11 @@ struct EditHistoricalWorkoutView: View {
     }
 
     var body: some View {
+        editor
+            .equipmentLoad(showing: editorViewModel.workout)
+    }
+
+    private var editor: some View {
         NavigationStack {
             Form {
                 Section("Workout Details") {
@@ -133,7 +138,6 @@ struct EditHistoricalWorkoutView: View {
                         editorViewModel.updateExercise(updatedExercise)
                         selectedExercise = nil
                     },
-                    workoutWeightUnit: editorViewModel.workout.weightUnit,
                     isLiveWorkout: false,
                     isPendingWorkout: true,
                     showVideosOverride: false,

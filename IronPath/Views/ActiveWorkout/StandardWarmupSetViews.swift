@@ -7,7 +7,7 @@ struct StandardSetRow: View {
     let setIndex: Int
     let exerciseName: String
     let equipment: Equipment
-    @Binding var weight: String
+    @Binding var weight: Double?
     @Binding var reps: String
     @Binding var isCompleted: Bool
     let onUpdate: (ExerciseSet) -> Void
@@ -21,7 +21,6 @@ struct StandardSetRow: View {
     let isPendingWorkout: Bool
     let workingSetNumber: Int?
     let previousSetWeight: Double?
-    let weightUnit: WeightUnit
 
     @State private var showPlateCalculator = false
     @State private var restTimerManager = RestTimerManager.shared
@@ -31,7 +30,7 @@ struct StandardSetRow: View {
         setIndex: Int,
         exerciseName: String,
         equipment: Equipment,
-        weight: Binding<String>,
+        weight: Binding<Double?>,
         reps: Binding<String>,
         isCompleted: Binding<Bool>,
         onUpdate: @escaping (ExerciseSet) -> Void,
@@ -44,8 +43,7 @@ struct StandardSetRow: View {
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         workingSetNumber: Int? = nil,
-        previousSetWeight: Double? = nil,
-        weightUnit: WeightUnit = .pounds
+        previousSetWeight: Double? = nil
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -65,7 +63,6 @@ struct StandardSetRow: View {
         self.isPendingWorkout = isPendingWorkout
         self.workingSetNumber = workingSetNumber
         self.previousSetWeight = previousSetWeight
-        self.weightUnit = weightUnit
     }
 
     private var displayNumber: Int {
@@ -85,7 +82,6 @@ struct StandardSetRow: View {
                 equipment: equipment,
                 exerciseName: exerciseName,
                 showPlateCalculator: $showPlateCalculator,
-                weightUnitOverride: weightUnit,
                 onWeightChanged: { newWeight in
                     onWeightChanged?(setIndex, newWeight)
                     var updatedSet = set
@@ -128,20 +124,18 @@ struct StandardSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: weight ?? 0,
                     exerciseName: exerciseName,
-                    weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
-                        weight = formatWeight(selectedWeight)
+                        weight = selectedWeight
                         showPlateCalculator = false
                     }
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: weight ?? 0,
                     equipment: equipment,
                     exerciseName: exerciseName,
-                    weightUnitOverride: weightUnit,
                     previousWeight: previousSetWeight
                 )
             }
@@ -152,7 +146,7 @@ struct StandardSetRow: View {
         var updatedSet = set
 
         if !isCompleted {
-            if let weightValue = Double(weight) {
+            if let weightValue = weight {
                 updatedSet.weight = weightValue
             }
             if let repsValue = Int(reps) {
@@ -187,7 +181,7 @@ struct WarmupSetRow: View {
     let setIndex: Int
     let exerciseName: String
     let equipment: Equipment
-    @Binding var weight: String
+    @Binding var weight: Double?
     @Binding var reps: String
     @Binding var isCompleted: Bool
     let onUpdate: (ExerciseSet) -> Void
@@ -196,7 +190,6 @@ struct WarmupSetRow: View {
     let onSetCompleted: (() -> Void)?
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
-    let weightUnit: WeightUnit
 
     @State private var showPlateCalculator = false
     @State private var restTimerManager = RestTimerManager.shared
@@ -206,7 +199,7 @@ struct WarmupSetRow: View {
         setIndex: Int,
         exerciseName: String,
         equipment: Equipment,
-        weight: Binding<String>,
+        weight: Binding<Double?>,
         reps: Binding<String>,
         isCompleted: Binding<Bool>,
         onUpdate: @escaping (ExerciseSet) -> Void,
@@ -214,8 +207,7 @@ struct WarmupSetRow: View {
         isLastSet: Bool = false,
         onSetCompleted: (() -> Void)? = nil,
         isLiveWorkout: Bool = true,
-        isPendingWorkout: Bool = false,
-        weightUnit: WeightUnit = .pounds
+        isPendingWorkout: Bool = false
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -230,7 +222,6 @@ struct WarmupSetRow: View {
         self.onSetCompleted = onSetCompleted
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
-        self.weightUnit = weightUnit
     }
 
     var body: some View {
@@ -249,7 +240,6 @@ struct WarmupSetRow: View {
                 equipment: equipment,
                 exerciseName: exerciseName,
                 showPlateCalculator: $showPlateCalculator,
-                weightUnitOverride: weightUnit,
                 onWeightChanged: { newWeight in
                     var updatedSet = set
                     updatedSet.weight = newWeight
@@ -290,20 +280,18 @@ struct WarmupSetRow: View {
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
-                    targetWeight: Double(weight) ?? 0,
+                    targetWeight: weight ?? 0,
                     exerciseName: exerciseName,
-                    weightUnit: weightUnit,
                     onSelectWeight: { selectedWeight in
-                        weight = formatWeight(selectedWeight)
+                        weight = selectedWeight
                         showPlateCalculator = false
                     }
                 )
             } else {
                 PlateCalculatorView(
-                    totalWeight: Double(weight) ?? 0,
+                    totalWeight: weight ?? 0,
                     equipment: equipment,
-                    exerciseName: exerciseName,
-                    weightUnitOverride: weightUnit
+                    exerciseName: exerciseName
                 )
             }
         }
@@ -313,7 +301,7 @@ struct WarmupSetRow: View {
         var updatedSet = set
 
         if !isCompleted {
-            if let weightValue = Double(weight) {
+            if let weightValue = weight {
                 updatedSet.weight = weightValue
             }
             if let repsValue = Int(reps) {

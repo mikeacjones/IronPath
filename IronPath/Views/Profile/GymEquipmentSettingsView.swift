@@ -4,14 +4,10 @@ import SwiftUI
 
 struct GymEquipmentSettingsView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var load
     @State private var settings = GymSettings.shared
     @State private var showingDefaultCableEditor = false
     @State private var showingDumbbellConfig = false
-
-    private var weightUnit: WeightUnit {
-        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
-    }
 
     var body: some View {
         NavigationStack {
@@ -24,7 +20,7 @@ struct GymEquipmentSettingsView: View {
                             VStack(alignment: .leading) {
                                 Text("Default Cable Machine")
                                     .foregroundStyle(.primary)
-                                Text(settings.defaultCableConfig.stackDescription(unit: weightUnit))
+                                Text(settings.defaultCableConfig.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -40,7 +36,7 @@ struct GymEquipmentSettingsView: View {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(exercise)
-                                        Text(config.stackDescription(unit: weightUnit))
+                                        Text(config.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -118,21 +114,16 @@ struct GymEquipmentSettingsView: View {
     }
 
     private var dumbbellSummary: String {
-        let unit = weightUnit.abbreviation
         if let dumbbells = settings.availableDumbbells {
             let sorted = dumbbells.sorted()
             if sorted.count <= 5 {
-                return sorted.map { formatWeight($0) }.joined(separator: ", ") + " \(unit)"
+                return sorted.map { load.text($0, showingUnit: false) }.joined(separator: ", ") + " \(load.unit.abbreviation)"
             } else {
-                return "\(sorted.count) weights: \(formatWeight(sorted.first ?? 0))-\(formatWeight(sorted.last ?? 0)) \(unit)"
+                return "\(sorted.count) weights: \(load.text(sorted.first ?? 0, showingUnit: false))-\(load.text(sorted.last ?? 0)))"
             }
         } else {
-            return "\(formatWeight(settings.dumbbellMinWeight))-\(formatWeight(settings.dumbbellMaxWeight)) \(unit) (\(formatWeight(settings.dumbbellIncrement)) \(unit) increments)"
+            return "\(load.text(settings.dumbbellMinWeight, showingUnit: false))-\(load.text(settings.dumbbellMaxWeight)) (\(load.text(settings.dumbbellIncrement)) increments)"
         }
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: settings.preferredWeightUnit, includeUnit: false)
     }
 }
 

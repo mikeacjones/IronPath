@@ -152,6 +152,7 @@ struct ExerciseHistorySection: View {
                     session: session,
                     dateFormatter: dateFormatter
                 )
+                .equipmentLoad(showing: session.weightUnit)
 
                 if index < history.count - 1 {
                     Divider()
@@ -167,6 +168,7 @@ struct ExerciseHistorySection: View {
 // MARK: - History Session Row
 
 private struct HistorySessionRow: View {
+    @Environment(\.equipmentLoad) private var load
     let session: (date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)
     let dateFormatter: DateFormatter
 
@@ -182,7 +184,7 @@ private struct HistorySessionRow: View {
                         Text("Max")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text("\(formatWeight(maxWeight)) \(session.weightUnit.abbreviation)")
+                        WeightText(maxWeight)
                             .font(.subheadline)
                             .fontWeight(.semibold)
                     }
@@ -202,15 +204,14 @@ private struct HistorySessionRow: View {
         .padding(.vertical, 8)
     }
 
-    /// Format sets as "195lbs×10, 195lbs×10" style showing weight×reps for each set
+    /// Format sets as "195 lbs×10, 195 lbs×10" style showing weight×reps for each set
     private func setsBreakdown(_ sets: [ExerciseSet]) -> String {
-        let unit = session.weightUnit.abbreviation
         var breakdown: [String] = []
 
         for set in sets {
             let reps = set.actualReps ?? set.targetReps
             if let weight = set.weight {
-                breakdown.append("\(formatWeight(weight))\(unit)×\(reps)")
+                breakdown.append("\(load.text(weight))×\(reps)")
             } else {
                 breakdown.append("\(reps) reps")
             }

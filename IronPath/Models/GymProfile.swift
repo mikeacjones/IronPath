@@ -154,6 +154,21 @@ struct GymProfile: Codable, Identifiable, Equatable {
         unit == .kilograms ? 20.0 : 45.0
     }
 
+    /// Quick-pick empty bar, sled or carriage weights, including none.
+    static func barWeightPresets(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? [0, 10, 15, 20] : [0, 20, 35, 45]
+    }
+
+    /// The range of heaviest dumbbell a profile can be set to.
+    static func dumbbellMaxWeightRange(for unit: WeightUnit) -> ClosedRange<Double> {
+        unit == .kilograms ? 5...90 : 10...200
+    }
+
+    /// The step between choices for the heaviest dumbbell.
+    static func dumbbellMaxWeightStep(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 5 : 10
+    }
+
     static func defaultDumbbellIncrement(for unit: WeightUnit) -> Double {
         unit == .kilograms ? 2.5 : 5.0
     }

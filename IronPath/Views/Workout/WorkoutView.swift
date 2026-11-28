@@ -5,6 +5,7 @@ import SwiftUI
 struct WorkoutView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var load
     @State private var isGeneratingWorkout = false
     @State private var showError = false
     @State private var errorMessage = ""
@@ -179,7 +180,7 @@ struct WorkoutView: View {
             name: "Custom Workout",
             exercises: [],
             notes: "",
-            weightUnit: dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+            weightUnit: load.unit
         )
         (dependencies.pendingWorkoutManager as? PendingWorkoutManager)?.pendingWorkout = workout
     }

@@ -4,14 +4,14 @@ import SwiftUI
 
 struct DumbbellConfigurationView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(DependencyContainer.self) private var dependencies
+    @Environment(\.equipmentLoad) private var load
     @State private var settings = GymSettings.shared
 
     @State private var useSpecificDumbbells: Bool
     @State private var selectedDumbbells: Set<Double>
 
     private var weightUnit: WeightUnit {
-        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+        load.unit
     }
 
     private var standardDumbbells: [Double] {
@@ -22,15 +22,10 @@ struct DumbbellConfigurationView: View {
         weightUnit == .kilograms ? GymSettings.limitedDumbbellsKg : GymSettings.limitedDumbbells
     }
 
-    init(gymProfileManager: GymProfileManaging? = nil) {
-        let settings = GymSettings.shared
-        let hasSpecific = settings.availableDumbbells != nil
-        _useSpecificDumbbells = State(initialValue: hasSpecific)
-
-        // Use the appropriate standard set based on current unit
-        let unit = (gymProfileManager ?? GymProfileManager.shared).activeProfile?.preferredWeightUnit ?? .pounds
-        let defaultStandard = unit == .kilograms ? GymSettings.standardDumbbellsKg : GymSettings.standardDumbbells
-        _selectedDumbbells = State(initialValue: settings.availableDumbbells ?? Set(defaultStandard.filter { $0 <= settings.dumbbellMaxWeight }))
+    init() {
+        _useSpecificDumbbells = State(initialValue: GymSettings.shared.availableDumbbells != nil)
+        // Without a saved selection the standard set is chosen in onAppear, once the unit is known
+        _selectedDumbbells = State(initialValue: GymSettings.shared.availableDumbbells ?? [])
     }
 
     var body: some View {
@@ -81,17 +76,17 @@ struct DumbbellConfigurationView: View {
                 } else {
                     // Range-based settings
                     Section {
-                        Stepper("Increment: \(formatWeight(settings.dumbbellIncrement)) \(weightUnit.abbreviation)",
+                        Stepper("Increment: \(load.text(settings.dumbbellIncrement))",
                                 value: $settings.dumbbellIncrement,
                                 in: (weightUnit == .kilograms ? 1...5 : 2.5...10),
                                 step: (weightUnit == .kilograms ? 1 : 2.5))
 
-                        Stepper("Min Weight: \(formatWeight(settings.dumbbellMinWeight)) \(weightUnit.abbreviation)",
+                        Stepper("Min Weight: \(load.text(settings.dumbbellMinWeight))",
                                 value: $settings.dumbbellMinWeight,
                                 in: 0...(weightUnit == .kilograms ? 10 : 20),
                                 step: (weightUnit == .kilograms ? 2 : 5))
 
-                        Stepper("Max Weight: \(formatWeight(settings.dumbbellMaxWeight)) \(weightUnit.abbreviation)",
+                        Stepper("Max Weight: \(load.text(settings.dumbbellMaxWeight))",
                                 value: $settings.dumbbellMaxWeight,
                                 in: (weightUnit == .kilograms ? 20...90 : 50...200),
                                 step: (weightUnit == .kilograms ? 5 : 10))
@@ -99,7 +94,7 @@ struct DumbbellConfigurationView: View {
                         Text("Weight Range")
                     } footer: {
                         let weights = stride(from: settings.dumbbellMinWeight, through: settings.dumbbellMaxWeight, by: settings.dumbbellIncrement)
-                        Text("Available: \(weights.map { formatWeight($0) }.joined(separator: ", ")) \(weightUnit.abbreviation)")
+                        Text("Available: \(weights.map { load.text($0, showingUnit: false) }.joined(separator: ", ")) \(weightUnit.abbreviation)")
                             .font(.caption)
                     }
                 }
@@ -116,7 +111,7 @@ struct DumbbellConfigurationView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text(weights.prefix(20).map { formatWeight($0) }.joined(separator: ", ") + (weights.count > 20 ? "..." : "") + " \(weightUnit.abbreviation)")
+                            Text(weights.prefix(20).map { load.text($0, showingUnit: false) }.joined(separator: ", ") + (weights.count > 20 ? "..." : "") + " \(weightUnit.abbreviation)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
@@ -125,6 +120,11 @@ struct DumbbellConfigurationView: View {
                                 .foregroundStyle(.blue)
                         }
                     }
+                }
+            }
+            .onAppear {
+                if settings.availableDumbbells == nil {
+                    selectedDumbbells = Set(standardDumbbells.filter { $0 <= settings.dumbbellMaxWeight })
                 }
             }
             .navigationTitle("Dumbbell Configuration")
@@ -182,10 +182,6 @@ struct DumbbellConfigurationView: View {
             settings.availableDumbbells = nil
         }
     }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
-    }
 }
 
 // MARK: - Dumbbell Chip
@@ -197,7 +193,7 @@ struct DumbbellChip: View {
 
     var body: some View {
         Button(action: onToggle) {
-            Text(formatWeight(weight))
+            WeightText(weight, showingUnit: false)
                 .font(.subheadline)
                 .fontWeight(isSelected ? .semibold : .regular)
                 .frame(minWidth: 50)
@@ -208,9 +204,5 @@ struct DumbbellChip: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-    }
-
-    private func formatWeight(_ w: Double) -> String {
-        WeightConverter.format(w, unit: .pounds, includeUnit: false)
     }
 }

@@ -13,5 +13,5 @@
 | `ExerciseGroupSheets.swift` | Create superset/circuit sheets | Grouped exercise creation |
 | `SupersetGroupViews.swift` | Superset group display | Superset/circuit UI |
 | `EquipmentSelectionComponents.swift` | Equipment picker components | Equipment selection UI |
-| `WeightInputField.swift` | Weight input with formatting | Weight entry component |
+| `EquipmentLoadViews.swift` | `EnvironmentValues.equipmentLoad`, its modifiers, `WeightText`, `VolumeText`, `WeightField` | Showing or typing a weight, which unit a screen shows |
 | `SharedComponents.swift` | Misc shared UI components | Common UI elements |

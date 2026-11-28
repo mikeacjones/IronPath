@@ -279,7 +279,7 @@ final class AgentWorkoutBuilder {
 
             if let firstSet = exercise.sets.first {
                 if let weight = firstSet.weight, weight > 0 {
-                    summary += ", Weight: \(formatWeight(weight)) \(weightUnit.abbreviation)"
+                    summary += ", Weight: \(equipmentLoad.promptText(weight)) \(weightUnit.abbreviation)"
                 }
                 summary += ", Reps: \(firstSet.targetReps)"
                 summary += ", Rest: \(Int(firstSet.restPeriod))s"
@@ -400,11 +400,5 @@ final class AgentWorkoutBuilder {
             isDeload: isDeload,
             weightUnit: weightUnit
         )
-    }
-
-    // MARK: - Weight Formatting
-
-    private func formatWeight(_ weight: Double) -> String {
-        WeightConverter.format(weight, unit: weightUnit, includeUnit: false)
     }
 }
