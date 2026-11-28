@@ -60,7 +60,7 @@ final class ActiveWorkoutViewModel {
     // MARK: - Dependencies
 
     private let activeWorkoutManager: ActiveWorkoutManaging
-    private let workoutDataManager: WorkoutDataManaging
+    private let history: WorkoutHistory
     private let restTimerManager: RestTimerManaging
     private let userProfile: UserProfile?
 
@@ -78,13 +78,13 @@ final class ActiveWorkoutViewModel {
         workout: Workout,
         userProfile: UserProfile?,
         activeWorkoutManager: ActiveWorkoutManaging? = nil,
-        workoutDataManager: WorkoutDataManaging? = nil,
+        history: WorkoutHistory,
         restTimerManager: RestTimerManaging? = nil
     ) {
         self.workout = workout
         self.userProfile = userProfile
         self.activeWorkoutManager = activeWorkoutManager ?? ActiveWorkoutManager.shared
-        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
+        self.history = history
         self.restTimerManager = restTimerManager ?? RestTimerManager.shared
 
         // Use persisted start time from manager, falling back to workout's startedAt or current time
@@ -174,7 +174,7 @@ final class ActiveWorkoutViewModel {
         completedWorkoutForSummary = completedWorkout
 
         // Save to history
-        workoutDataManager.saveWorkout(completedWorkout)
+        history.save(completedWorkout)
 
         // The workout is committed to history, so a relaunch must not restore it as
         // active. Only the saved copy goes: clearing the in-memory workout here would

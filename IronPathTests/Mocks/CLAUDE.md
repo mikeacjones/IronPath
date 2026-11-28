@@ -4,4 +4,4 @@
 
 | File | What | When to read |
 | ---- | ---- | ------------ |
-| `MockDataManagers.swift` | Mock implementations (MockWorkoutDataManager, etc.) | Adding new mock services |
+| `MockDataManagers.swift` | Mock implementations (MockActiveWorkoutManager, etc.) | Adding new mock services |

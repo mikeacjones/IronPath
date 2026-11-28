@@ -10,51 +10,6 @@ import Foundation
 ///   are `@Observable @MainActor` classes that manage UI state.
 /// - Value-type focused protocols are marked `Sendable` for safe cross-actor use.
 
-// MARK: - Workout Data Managing
-
-/// Protocol for managing workout history and data persistence
-@MainActor
-protocol WorkoutDataManaging: AnyObject, Sendable {
-    /// Save a completed workout to history
-    func saveWorkout(_ workout: Workout)
-
-    /// Get all workout history
-    func getWorkoutHistory() -> [Workout]
-
-    /// Get the most recent workout containing a specific exercise
-    func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool) -> WorkoutExercise?
-
-    /// Get suggested weight for progressive overload
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int) -> Double?
-
-    /// Get suggested weight with equipment type specified
-    func getSuggestedWeight(for exerciseName: String, targetReps: Int, equipment: Equipment) -> Double?
-
-    /// Get workout statistics
-    func getWorkoutStats() -> WorkoutStats
-
-    /// Export history as JSON data
-    func exportHistoryAsJSON() -> Data?
-
-    /// Export history as CSV string
-    func exportHistoryAsCSV() -> String
-
-    /// Get workout by ID
-    func getWorkout(byId id: UUID) -> Workout?
-
-    /// Delete a workout by ID
-    func deleteWorkout(byId id: UUID)
-
-    /// Delete multiple workouts by IDs
-    func deleteWorkouts(byIds ids: Set<UUID>)
-
-    /// Update an existing workout in history
-    func updateWorkout(_ workout: Workout)
-
-    /// Detect personal records in a workout
-    func detectWorkoutPRs(in workout: Workout) -> [WorkoutPR]
-}
-
 // MARK: - Active Workout Managing
 
 /// Protocol for managing the currently active workout session
@@ -376,7 +331,6 @@ protocol EquipmentManaging: AnyObject, Sendable {
 
 // MARK: - Default Conformances
 
-extension WorkoutDataManager: WorkoutDataManaging {}
 extension ActiveWorkoutManager: ActiveWorkoutManaging {}
 extension PendingWorkoutManager: PendingWorkoutManaging {}
 extension APIKeyManager: APIKeyManaging {}

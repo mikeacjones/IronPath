@@ -45,7 +45,8 @@ struct AdvancedSetRowView: View {
         isPendingWorkout: Bool = false,
         workingSetNumber: Int? = nil,
         previousSetWeight: Double? = nil,
-        isFirstIncompleteSet: Bool = false
+        isFirstIncompleteSet: Bool = false,
+        suggestedWeight: Double? = nil
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -63,11 +64,6 @@ struct AdvancedSetRowView: View {
         self.workingSetNumber = workingSetNumber
         self.previousSetWeight = previousSetWeight
         self.isFirstIncompleteSet = isFirstIncompleteSet
-
-        let suggestedWeight = WorkoutDataManager.shared.getSuggestedWeight(
-            for: exerciseName,
-            targetReps: set.targetReps
-        )
 
         _weight = State(initialValue: set.weight ?? suggestedWeight)
         _reps = State(initialValue: isPendingWorkout ? String(set.targetReps) : (set.actualReps.map { String($0) } ?? String(set.targetReps)))

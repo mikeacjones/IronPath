@@ -8,21 +8,17 @@ class AgentToolExecutor {
 
     private weak var builder: AgentWorkoutBuilder?
     private let weightUnit: WeightUnit
+    private let history: WorkoutHistory
 
     // MARK: - Initialization
 
-    init(builder: AgentWorkoutBuilder, weightUnit: WeightUnit) {
+    init(builder: AgentWorkoutBuilder, weightUnit: WeightUnit, history: WorkoutHistory) {
         self.builder = builder
         self.weightUnit = weightUnit
+        self.history = history
     }
 
     // MARK: - Helpers
-
-    private func workoutsMostRecentFirst(_ workouts: [Workout]) -> [Workout] {
-        workouts.sorted {
-            ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt)
-        }
-    }
 
     private var knownExercises: [Exercise] {
         ExerciseDatabase.shared.exercises + CustomExerciseStore.shared.exercises
@@ -298,43 +294,32 @@ class AgentToolExecutor {
             return .error(toolCallId: call.id, message: "Missing required field: exercise_name")
         }
 
-        let workoutHistory = WorkoutDataManager.shared.getWorkoutHistory()
-
-        var recentSessions: [[String: Any]] = []
-
-        for workout in workoutsMostRecentFirst(workoutHistory).prefix(10) {
-            let workoutUnit = workout.weightUnit
-
-            for exercise in workout.exercises {
-                if exercise.exercise.name.lowercased() == exerciseName.lowercased() {
-                    let completedSets = exercise.sets.filter { $0.completedAt != nil }
-                    if !completedSets.isEmpty {
-                        let setData = completedSets.map { set -> [String: Any] in
-                            var convertedWeight = set.weight ?? 0
-                            if workoutUnit != weightUnit && convertedWeight > 0 {
-                                convertedWeight = WeightUnit.convert(convertedWeight, from: workoutUnit, to: weightUnit)
-                            }
-
-                            return [
-                                "weight": convertedWeight,
-                                "reps": set.actualReps ?? set.targetReps,
-                                "setType": set.setType.rawValue
-                            ]
-                        }
-
-                        recentSessions.append([
-                            "date": workout.completedAt?.ISO8601Format() ?? "unknown",
-                            "sets": setData
-                        ])
+        // The agent sees deload sessions too: they say what the lifter actually lifted.
+        let recentSessions = history.sessions(of: exerciseName, limit: 5, includingDeloads: true)
+            .map { session -> [String: Any] in
+                let setData = session.sets.map { set -> [String: Any] in
+                    var convertedWeight = set.weight ?? 0
+                    if session.unit != weightUnit && convertedWeight > 0 {
+                        convertedWeight = WeightUnit.convert(convertedWeight, from: session.unit, to: weightUnit)
                     }
+
+                    return [
+                        "weight": convertedWeight,
+                        "reps": set.actualReps ?? set.targetReps,
+                        "setType": set.setType.rawValue
+                    ]
                 }
+
+                return [
+                    "date": session.date.ISO8601Format(),
+                    "sets": setData
+                ]
             }
-        }
 
         let content: [String: Any] = [
             "exerciseName": exerciseName,
             "hasHistory": !recentSessions.isEmpty,
-            "sessions": Array(recentSessions.prefix(5)),
+            "sessions": recentSessions,
             "unit": weightUnit.abbreviation
         ]
 
@@ -355,9 +340,9 @@ class AgentToolExecutor {
 
     private func getWorkoutHistory(_ call: ToolCall) -> ToolResult {
         let limit = min(max(int(call, "limit") ?? 5, 1), 50)
-        let workoutHistory = WorkoutDataManager.shared.getWorkoutHistory()
+        let workoutHistory = history.workouts
 
-        let recentWorkouts = workoutsMostRecentFirst(workoutHistory)
+        let recentWorkouts = workoutHistory
         let workoutData = recentWorkouts.prefix(limit).map { workout -> [String: Any] in
             let muscleGroups = Set(workout.exercises.flatMap { $0.exercise.primaryMuscleGroups })
             return [

@@ -38,14 +38,23 @@ struct CompletionStatCard: View {
 
 // MARK: - PR Card
 
+private extension PersonalRecord.Kind {
+    var icon: String {
+        switch self {
+        case .weight: return "scalemass.fill"
+        case .volume: return "chart.bar.fill"
+        }
+    }
+}
+
 /// A card displaying a personal record achievement
 struct PRCard: View {
     @Environment(\.equipmentLoad) private var load
-    let pr: WorkoutPR
+    let pr: PersonalRecord
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: pr.type.icon)
+            Image(systemName: pr.kind.icon)
                 .font(.title2)
                 .foregroundStyle(.yellow)
                 .frame(width: 40)
@@ -55,7 +64,7 @@ struct PRCard: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text(pr.type.displayName)
+                Text(pr.kind.displayName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -63,12 +72,12 @@ struct PRCard: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(formatValue(pr.newValue, for: pr.type))
+                Text(formatValue(pr.value, for: pr.kind))
                     .font(.headline)
                     .foregroundStyle(.green)
 
-                if let prev = pr.previousValue {
-                    Text("was \(formatValue(prev, for: pr.type))")
+                if let prev = pr.previous {
+                    Text("was \(formatValue(prev, for: pr.kind))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -84,14 +93,12 @@ struct PRCard: View {
         .padding(.horizontal)
     }
 
-    private func formatValue(_ value: Double, for type: WorkoutPR.PRType) -> String {
-        switch type {
+    private func formatValue(_ value: Double, for kind: PersonalRecord.Kind) -> String {
+        switch kind {
         case .weight:
             return load.text(value)
         case .volume:
             return load.volume(value)
-        case .reps:
-            return "\(Int(value)) reps"
         }
     }
 }
@@ -238,7 +245,7 @@ struct AISummarySection: View {
 
 /// Section displaying personal records achieved
 struct PersonalRecordsSection: View {
-    let workoutPRs: [WorkoutPR]
+    let workoutPRs: [PersonalRecord]
 
     var body: some View {
         VStack(spacing: 12) {

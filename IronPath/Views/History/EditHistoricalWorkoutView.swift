@@ -6,6 +6,7 @@ struct EditHistoricalWorkoutView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(WorkoutHistory.self) private var history
 
     @State private var workoutName: String
     @State private var workoutDate: Date
@@ -134,6 +135,7 @@ struct EditHistoricalWorkoutView: View {
 
                 ExerciseDetailSheet(
                     exercise: currentExercise,
+                    history: history,
                     onUpdate: { updatedExercise in
                         editorViewModel.updateExercise(updatedExercise)
                         selectedExercise = nil
@@ -207,4 +209,5 @@ struct EditHistoricalWorkoutView: View {
     )
     .environment(AppState())
     .environment(DependencyContainer.shared.gymProfiles)
+    .environment(DependencyContainer.shared.workoutHistory)
 }

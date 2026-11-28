@@ -5,12 +5,12 @@ import XCTest
 final class ActiveWorkoutViewModelTests: XCTestCase {
 
     var sut: ActiveWorkoutViewModel!
-    var mockWorkoutDataManager: MockWorkoutDataManager!
+    var history: WorkoutHistory!
     var mockActiveWorkoutManager: MockActiveWorkoutManager!
     var mockRestTimerManager: MockRestTimerManager!
 
     override func setUp() async throws {
-        mockWorkoutDataManager = MockWorkoutDataManager()
+        history = WorkoutHistory.inMemory()
         mockActiveWorkoutManager = MockActiveWorkoutManager()
         mockRestTimerManager = MockRestTimerManager()
 
@@ -18,14 +18,14 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
             workout: TestData.sampleWorkout,
             userProfile: TestData.sampleUserProfile,
             activeWorkoutManager: mockActiveWorkoutManager,
-            workoutDataManager: mockWorkoutDataManager,
+            history: history,
             restTimerManager: mockRestTimerManager
         )
     }
 
     override func tearDown() async throws {
         sut = nil
-        mockWorkoutDataManager = nil
+        history = nil
         mockActiveWorkoutManager = nil
         mockRestTimerManager = nil
     }
@@ -111,7 +111,7 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
     func testFinishWorkout_SavesToHistory() {
         sut.finishWorkout()
 
-        XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
+        XCTAssertEqual(history.workouts.count, 1)
     }
 
     func testFinishWorkout_SetsCompletedAt() {
@@ -144,7 +144,7 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         sut.finishWorkout()
         sut.finishWorkout() // Second call should be ignored
 
-        XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
+        XCTAssertEqual(history.workouts.count, 1)
     }
 
     func testFinishWorkout_ClearsPersistedStateButKeepsTheWorkoutOnScreen() {

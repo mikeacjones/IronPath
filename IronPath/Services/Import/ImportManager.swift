@@ -4,8 +4,12 @@ import Foundation
 
 /// Result of importing workouts
 struct ImportResult {
+    /// Workouts converted and now in Workout History.
     var successCount: Int
     var failedWorkouts: [(ParsedWorkout, Error)]
+    /// Workouts that history's cap pushed out: converted ones that did not fit, and
+    /// previously saved ones the import displaced. The oldest by date go first.
+    var droppedCount: Int = 0
 
     var hasFailures: Bool {
         !failedWorkouts.isEmpty
@@ -30,7 +34,7 @@ protocol ImportManaging {
 final class ImportManager: ImportManaging {
     // MARK: - Dependencies
 
-    private let workoutDataManager: WorkoutDataManaging
+    private let history: WorkoutHistory
     private let exerciseMatcher: ExerciseMatching
 
     // MARK: - Errors
@@ -55,31 +59,37 @@ final class ImportManager: ImportManaging {
     // MARK: - Initialization
 
     init(
-        workoutDataManager: WorkoutDataManaging? = nil,
+        history: WorkoutHistory,
         exerciseMatcher: ExerciseMatching? = nil
     ) {
-        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
+        self.history = history
         self.exerciseMatcher = exerciseMatcher ?? ExerciseMatcher()
     }
 
     // MARK: - Public Methods
 
     func importWorkouts(_ session: ImportSession) async throws -> ImportResult {
-        var successCount = 0
+        var converted: [Workout] = []
         var failedWorkouts: [(ParsedWorkout, Error)] = []
 
         // Import each selected workout
         for parsedWorkout in session.workoutsToImport {
             do {
                 let workout = try convertToWorkout(parsedWorkout, session: session)
-                workoutDataManager.saveWorkout(workout)
-                successCount += 1
+                converted.append(workout)
             } catch {
                 failedWorkouts.append((parsedWorkout, error))
             }
         }
 
-        return ImportResult(successCount: successCount, failedWorkouts: failedWorkouts)
+        // One storage write for the whole import.
+        let countBefore = history.workouts.count
+        history.save(contentsOf: converted)
+        let keptIDs = Set(history.workouts.map(\.id))
+        let saved = converted.filter { keptIDs.contains($0.id) }.count
+        let dropped = countBefore + converted.count - history.workouts.count
+
+        return ImportResult(successCount: saved, failedWorkouts: failedWorkouts, droppedCount: dropped)
     }
 
     // MARK: - Private Methods

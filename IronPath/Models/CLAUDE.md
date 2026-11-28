@@ -9,6 +9,8 @@
 | `UserProfile.swift` | UserProfile, WorkoutPreferences, FitnessGoal | Modifying user settings, preferences |
 | `GymProfile.swift` | GymProfile value, ExerciseEquipment (per-exercise overrides), equipment availability | Equipment config fields, standard plate and dumbbell sets |
 | `GymProfiles.swift` | GymProfiles (all profiles, the active one, edits), GymProfileStorage seam, InMemoryGymProfileStorage | Multi-gym support, saving or loading gym profiles, tests that need profiles |
+| `WorkoutHistory.swift` | WorkoutHistory (saved workouts, sessions, suggested weight, personal records, statistics), WorkoutHistoryStorage seam, InMemoryWorkoutHistoryStorage | Saving or querying workouts, personal records, tests that need history |
+| `WorkoutHistoryExport.swift` | JSON and CSV export of Workout History | Export format changes |
 | `WeightUnit.swift` | WeightUnit enum and the conversion factors | Unit conversion |
 | `ExerciseGroup.swift` | Supersets, circuits, giant sets grouping | Implementing grouped exercises |
 | `SetLogging.swift` | Set Logging: `log` (pure: set completion, un-completion, rest and superset follow-ups) and `carryOut` (timers); per-set-type rules | Completing or un-completing a set, rest timer starts, superset moves, historical entry completion |

@@ -47,7 +47,7 @@ final class ExerciseDetailViewModel {
 
     // MARK: - Dependencies
 
-    @ObservationIgnored private let workoutDataManager: WorkoutDataManaging
+    @ObservationIgnored private let history: WorkoutHistory
     @ObservationIgnored private let appSettings: AppSettingsProviding
 
     // MARK: - Callbacks
@@ -86,24 +86,18 @@ final class ExerciseDetailViewModel {
     @ObservationIgnored
     @MainActor
     var exerciseHistory: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] {
-        let history = workoutDataManager.getWorkoutHistory()
-        var sessions: [(date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)] = []
+        // Deload sessions are left out for a clearer progression view.
+        history.sessions(of: exercise.exercise.name, limit: 5)
+            .map { (date: $0.date, sets: $0.sets, weightUnit: $0.unit) }
+    }
 
-        for workout in history.reversed() {
-            // Skip deload workouts for clearer progression view
-            if workout.isDeload { continue }
-
-            if let matchingExercise = workout.exercises.first(where: { $0.exercise.name == exercise.exercise.name }) {
-                let completedSets = matchingExercise.sets.filter { $0.isCompleted }
-                if !completedSets.isEmpty, let date = workout.completedAt {
-                    sessions.append((date: date, sets: completedSets, weightUnit: workout.weightUnit))
-                }
-            }
-
-            if sessions.count >= 5 { break }
-        }
-
-        return sessions
+    /// The weight to start this exercise's sets at, in `load.unit`, or nil without history.
+    func suggestedWeight(load: EquipmentLoad) -> Double? {
+        history.suggestedWeight(
+            for: exercise.exercise.name,
+            on: exercise.exercise.equipment,
+            load: load
+        )
     }
 
     /// Navigation title based on context
@@ -119,6 +113,7 @@ final class ExerciseDetailViewModel {
     @MainActor
     init(
         exercise: WorkoutExercise,
+        history: WorkoutHistory,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         showVideosOverride: Bool? = nil,
@@ -126,7 +121,6 @@ final class ExerciseDetailViewModel {
         groupInfo: ExerciseGroupInfo? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
         session: SetLogging.Session? = nil,
-        workoutDataManager: WorkoutDataManaging? = nil,
         appSettings: AppSettingsProviding? = nil
     ) {
         self.exercise = exercise
@@ -138,7 +132,7 @@ final class ExerciseDetailViewModel {
         self.groupInfo = groupInfo
         self.nextExerciseInGroup = nextExerciseInGroup
         self.session = session
-        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
+        self.history = history
         self.appSettings = appSettings ?? AppSettings.shared
     }
 

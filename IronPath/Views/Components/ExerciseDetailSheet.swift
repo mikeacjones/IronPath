@@ -7,12 +7,14 @@ struct ExerciseDetailSheet: View {
     @State private var viewModel: ExerciseDetailViewModel
     @Environment(DependencyContainer.self) private var dependencies
     @Environment(\.dismiss) var dismiss
+    @Environment(\.equipmentLoad) private var load
 
     /// Tracks whether changes have been saved to prevent double-save
     @State private var hasSaved = false
 
     init(
         exercise: WorkoutExercise,
+        history: WorkoutHistory,
         onUpdate: @escaping (WorkoutExercise) -> Void,
         onLogged: ((WorkoutExercise, [SetLogging.FollowUp]) -> Void)? = nil,
         session: SetLogging.Session? = nil,
@@ -26,6 +28,7 @@ struct ExerciseDetailSheet: View {
     ) {
         let vm = ExerciseDetailViewModel(
             exercise: exercise,
+            history: history,
             isLiveWorkout: isLiveWorkout,
             isPendingWorkout: isPendingWorkout,
             showVideosOverride: showVideosOverride,
@@ -197,7 +200,10 @@ struct ExerciseDetailSheet: View {
         .padding(.horizontal)
     }
 
+    @ViewBuilder
     private var setsList: some View {
+        // One suggestion per exercise, not per set row.
+        let suggestedWeight = viewModel.suggestedWeight(load: load)
         ForEach(viewModel.exercise.sets) { set in
             // Compute the index dynamically to avoid stale indices after deletion
             let setIndex = viewModel.exercise.sets.firstIndex(where: { $0.id == set.id }) ?? 0
@@ -233,7 +239,8 @@ struct ExerciseDetailSheet: View {
                     isPendingWorkout: viewModel.isPendingWorkout,
                     workingSetNumber: viewModel.workingSetNumber(forSetIndex: setIndex),
                     previousSetWeight: viewModel.previousSetWeight(forSetIndex: setIndex),
-                    isFirstIncompleteSet: isFirstIncompleteSet(at: setIndex)
+                    isFirstIncompleteSet: isFirstIncompleteSet(at: setIndex),
+                    suggestedWeight: suggestedWeight
                 )
 
                 if viewModel.exercise.sets.count > 1 {

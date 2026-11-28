@@ -5,7 +5,6 @@
 | File | What | When to read |
 | ---- | ---- | ------------ |
 | `DependencyContainer.swift` | Central DI container for all services | Adding new services, understanding DI |
-| `WorkoutDataManager.swift` | Workout CRUD, history persistence | Saving/loading workouts, history queries |
 | `RestTimerManager.swift` | Global rest timer with timerTick heartbeat | Rest timer functionality, timer UI |
 | `ActiveWorkoutManager.swift` | In-progress workout state persistence | Workout session recovery |
 | `PendingWorkoutManager.swift` | Generated workout before starting | Workout generation flow |

@@ -108,7 +108,7 @@ struct WorkoutView: View {
             .navigationTitle("Workout")
             .fullScreenCover(item: activeWorkout) { workout in
                 NavigationStack {
-                    ActiveWorkoutView(workout: workout, userProfile: appState.userProfile, onComplete: { _ in
+                    ActiveWorkoutView(workout: workout, userProfile: appState.userProfile, history: dependencies.workoutHistory, onComplete: { _ in
                         _ = dependencies.activeWorkoutManager.completeWorkout()
                         dependencies.pendingWorkoutManager.clearPendingWorkout()
                     }, onCancel: {

@@ -42,6 +42,9 @@ final class AgentWorkoutBuilder {
     /// The Gym Profile this draft is built for
     let gymProfile: GymProfile
 
+    /// The lifter's Workout History, read by the history tools
+    let history: WorkoutHistory
+
     /// Weight unit for this workout (derived from the Gym Profile)
     var weightUnit: WeightUnit {
         gymProfile.preferredWeightUnit
@@ -66,7 +69,8 @@ final class AgentWorkoutBuilder {
     @ObservationIgnored
     private lazy var toolExecutor = AgentToolExecutor(
         builder: self,
-        weightUnit: self.weightUnit
+        weightUnit: self.weightUnit,
+        history: self.history
     )
 
     // MARK: - Initialization
@@ -77,7 +81,8 @@ final class AgentWorkoutBuilder {
         userNotes: String?,
         techniqueOptions: WorkoutGenerationOptions,
         profile: UserProfile,
-        gymProfile: GymProfile
+        gymProfile: GymProfile,
+        history: WorkoutHistory
     ) {
         self.workoutType = workoutType
         self.targetMuscleGroups = targetMuscleGroups
@@ -85,6 +90,7 @@ final class AgentWorkoutBuilder {
         self.techniqueOptions = techniqueOptions
         self.profile = profile
         self.gymProfile = gymProfile
+        self.history = history
     }
 
     // MARK: - Tool Execution

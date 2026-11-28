@@ -3,12 +3,14 @@ import SwiftUI
 // MARK: - Progress Tab View
 
 struct ProgressTabView: View {
-    @Environment(DependencyContainer.self) private var dependencies
+    @Environment(WorkoutHistory.self) private var history
     @Environment(\.equipmentLoad) private var load
 
-    @State private var workouts: [Workout] = []
-    @State private var personalRecords: [PersonalRecord] = []
     @State private var selectedExercise: String?
+
+    private var workouts: [Workout] {
+        history.workouts
+    }
 
     var exerciseNames: [String] {
         var names = Set<String>()
@@ -47,7 +49,7 @@ struct ProgressTabView: View {
                             .padding(.horizontal)
 
                         // Personal Records
-                        PRSectionView(records: personalRecords)
+                        PRSectionView(records: history.personalRecords(in: load.unit))
                             .padding(.horizontal)
 
                         // Exercise picker for specific progress
@@ -64,57 +66,8 @@ struct ProgressTabView: View {
                 }
             }
             .navigationTitle("Progress")
-            .onAppear {
-                loadData()
-            }
         }
     }
-
-    private func loadData() {
-        workouts = dependencies.workoutDataManager.getWorkoutHistory()
-        personalRecords = calculatePRs()
-    }
-
-    private func calculatePRs() -> [PersonalRecord] {
-        var prs: [String: PersonalRecord] = [:]
-
-        for workout in workouts {
-            for workoutExercise in workout.exercises {
-                let exerciseName = workoutExercise.exercise.name
-
-                for set in workoutExercise.sets {
-                    guard let weight = set.weight,
-                          let reps = set.actualReps,
-                          set.isCompleted else { continue }
-
-                    let convertedWeight = load.weight(weight, from: workout.weightUnit)
-                    let currentPR = prs[exerciseName]
-
-                    // Check if this is a new max weight
-                    if currentPR == nil || convertedWeight > currentPR!.weight {
-                        prs[exerciseName] = PersonalRecord(
-                            exerciseName: exerciseName,
-                            weight: convertedWeight,
-                            reps: reps,
-                            date: set.completedAt ?? workout.completedAt ?? Date()
-                        )
-                    }
-                }
-            }
-        }
-
-        return prs.values.sorted { $0.weight > $1.weight }
-    }
-}
-
-// MARK: - Personal Record
-
-struct PersonalRecord: Identifiable {
-    let id = UUID()
-    let exerciseName: String
-    let weight: Double
-    let reps: Int
-    let date: Date
 }
 
 // MARK: - Volume Chart View
@@ -247,7 +200,7 @@ struct PRRowView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(load.text(record.weight)) × \(record.reps)")
+                Text(record.reps.map { "\(load.text(record.value)) × \($0)" } ?? load.text(record.value))
                     .font(.subheadline)
                     .fontWeight(.medium)
 

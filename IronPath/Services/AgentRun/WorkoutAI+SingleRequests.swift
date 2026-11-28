@@ -127,13 +127,13 @@ extension WorkoutAI {
 
     /// Two or three encouraging sentences about a finished workout, or nil when the lifter
     /// turned summaries off, nothing is configured, or the request failed.
-    func summary(of workout: Workout, personalRecords: [WorkoutPR]) async -> String? {
+    func summary(of workout: Workout, personalRecords: [PersonalRecord]) async -> String? {
         guard environment.summariesEnabled(), let connection = environment.connection() else {
             return nil
         }
 
         // The three most recent completed workouts other than this one.
-        let recentWorkouts = environment.history()
+        let recentWorkouts = environment.history().workouts
             .filter { $0.id != workout.id && $0.completedAt != nil }
             .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
             .prefix(3)

@@ -35,6 +35,7 @@ private struct RootContent: View {
 
     var body: some View {
         ContentView()
+            .environment(dependencies.workoutHistory)
             .gymProfiles(dependencies.gymProfiles, workout: dependencies.activeWorkoutManager.activeWorkout)
     }
 }

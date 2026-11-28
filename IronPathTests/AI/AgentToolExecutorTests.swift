@@ -3,43 +3,16 @@ import XCTest
 
 @MainActor
 final class AgentToolExecutorTests: XCTestCase {
-    private let historyKey = "workout_history"
-    private let updatedKey = "workout_history_updated"
-    private let customExercisesKey = "customExercises"
-
-    private var originalHistoryData: Data?
-    private var originalUpdatedAt: Any?
-    private var originalCustomExercisesData: Data?
     private var originalCustomExercises: [Exercise] = []
 
     override func setUp() {
         super.setUp()
-        originalHistoryData = UserDefaults.standard.data(forKey: historyKey)
-        originalUpdatedAt = UserDefaults.standard.object(forKey: updatedKey)
-        originalCustomExercisesData = UserDefaults.standard.data(forKey: customExercisesKey)
         originalCustomExercises = CustomExerciseStore.shared.exercises
     }
 
     override func tearDown() {
-        if let originalHistoryData {
-            UserDefaults.standard.set(originalHistoryData, forKey: historyKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: historyKey)
-        }
-
-        if let originalUpdatedAt {
-            UserDefaults.standard.set(originalUpdatedAt, forKey: updatedKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: updatedKey)
-        }
-
+        // The store saves on every assignment, so this restores what it persisted too.
         CustomExerciseStore.shared.exercises = originalCustomExercises
-        if let originalCustomExercisesData {
-            UserDefaults.standard.set(originalCustomExercisesData, forKey: customExercisesKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: customExercisesKey)
-        }
-
         super.tearDown()
     }
 
@@ -57,9 +30,9 @@ final class AgentToolExecutorTests: XCTestCase {
             name: "Newest Workout",
             completedAt: Date(timeIntervalSince1970: 1_700_200_000)
         )
-        CloudSyncManager.shared.saveWorkoutHistory([olderDeload, middle, newest])
+        let history = WorkoutHistory.inMemory([olderDeload, middle, newest])
 
-        let result = try await makeExecutor().execute(ToolCall(
+        let result = try await makeExecutor(history: history).execute(ToolCall(
             id: "history",
             name: "get_workout_history",
             input: ["limit": 2]
@@ -84,9 +57,9 @@ final class AgentToolExecutorTests: XCTestCase {
             exercise: TestData.benchPress,
             weight: 185
         )
-        CloudSyncManager.shared.saveWorkoutHistory([oldWorkout, newWorkout])
+        let history = WorkoutHistory.inMemory([oldWorkout, newWorkout])
 
-        let result = try await makeExecutor().execute(ToolCall(
+        let result = try await makeExecutor(history: history).execute(ToolCall(
             id: "exercise_history",
             name: "get_exercise_history",
             input: ["exercise_name": TestData.benchPress.name]
@@ -107,8 +80,9 @@ final class AgentToolExecutorTests: XCTestCase {
         )
         CustomExerciseStore.shared.addExerciseUnchecked(customExercise)
 
-        let builder = makeBuilder()
-        let executor = AgentToolExecutor(builder: builder, weightUnit: .pounds)
+        let history = WorkoutHistory.inMemory()
+        let builder = makeBuilder(history: history)
+        let executor = AgentToolExecutor(builder: builder, weightUnit: .pounds, history: history)
         _ = try await executor.execute(ToolCall(
             id: "add",
             name: "add_exercise",
@@ -125,18 +99,19 @@ final class AgentToolExecutorTests: XCTestCase {
         XCTAssertEqual(builder.exercises.first?.exercise.primaryMuscleGroups, Set([.back]))
     }
 
-    private func makeExecutor() -> AgentToolExecutor {
-        AgentToolExecutor(builder: makeBuilder(), weightUnit: .pounds)
+    private func makeExecutor(history: WorkoutHistory) -> AgentToolExecutor {
+        AgentToolExecutor(builder: makeBuilder(history: history), weightUnit: .pounds, history: history)
     }
 
-    private func makeBuilder() -> AgentWorkoutBuilder {
+    private func makeBuilder(history: WorkoutHistory) -> AgentWorkoutBuilder {
         AgentWorkoutBuilder(
             workoutType: nil,
             targetMuscleGroups: nil,
             userNotes: nil,
             techniqueOptions: WorkoutGenerationOptions(),
             profile: TestData.sampleUserProfile,
-            gymProfile: .defaultProfile
+            gymProfile: .defaultProfile,
+            history: history
         )
     }
 

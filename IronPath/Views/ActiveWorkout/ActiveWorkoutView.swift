@@ -3,6 +3,7 @@ import SwiftUI
 struct ActiveWorkoutView: View {
     let workout: Workout
     let userProfile: UserProfile?
+    let history: WorkoutHistory
     let onComplete: (Workout) -> Void
     let onCancel: () -> Void
 
@@ -21,14 +22,21 @@ struct ActiveWorkoutView: View {
         nonmutating set { viewModel.workout = newValue }
     }
 
-    init(workout: Workout, userProfile: UserProfile?, onComplete: @escaping (Workout) -> Void, onCancel: @escaping () -> Void) {
+    init(
+        workout: Workout,
+        userProfile: UserProfile?,
+        history: WorkoutHistory,
+        onComplete: @escaping (Workout) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
         self.workout = workout
         self.userProfile = userProfile
+        self.history = history
         self.onComplete = onComplete
         self.onCancel = onCancel
 
         // Initialize the active workout ViewModel
-        let activeVM = ActiveWorkoutViewModel(workout: workout, userProfile: userProfile)
+        let activeVM = ActiveWorkoutViewModel(workout: workout, userProfile: userProfile, history: history)
         activeVM.onComplete = onComplete
         activeVM.onCancel = onCancel
         _viewModel = State(initialValue: activeVM)
@@ -189,6 +197,7 @@ struct ActiveWorkoutView: View {
 
             ExerciseDetailSheet(
                 exercise: currentExercise,
+                history: history,
                 onUpdate: { updatedExercise in
                     viewModel.handleExerciseUpdateFromSheet(updatedExercise)
                 },

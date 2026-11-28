@@ -10,6 +10,7 @@ struct WorkoutCompletionSummaryView: View {
     let onDismiss: () -> Void
 
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(WorkoutHistory.self) private var history
 
     @State private var estimatedCalories: Int?
     @State private var isEstimatingCalories = false
@@ -18,7 +19,7 @@ struct WorkoutCompletionSummaryView: View {
     @State private var exportError: String?
     @State private var showExportError = false
     @State private var healthKitAuthorized = false
-    @State private var workoutPRs: [WorkoutPR] = []
+    @State private var workoutPRs: [PersonalRecord] = []
     @State private var aiSummary: String?
     @State private var isGeneratingAISummary = false
 
@@ -32,6 +33,23 @@ struct WorkoutCompletionSummaryView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     SummarySuccessHeader(workoutName: workout.name)
+
+                    // Workout History refuses writes when the stored history can't be read,
+                    // so it is never overwritten. Say so instead of implying the save worked.
+                    if !history.workouts.contains(where: { $0.id == workout.id }) {
+                        Label(
+                            "This workout couldn't be saved: your saved workout history couldn't be read. Your existing history was left untouched.",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.orange)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.1))
+                        .cornerRadius(12)
+                        .padding(.horizontal)
+                        .accessibilityIdentifier("workout_not_saved_warning")
+                    }
 
                     SummaryStatsGrid(
                         workout: workout,
@@ -88,7 +106,7 @@ struct WorkoutCompletionSummaryView: View {
     }
 
     private func detectPRs() {
-        workoutPRs = dependencies.workoutDataManager.detectWorkoutPRs(in: workout)
+        workoutPRs = history.personalRecords(setBy: workout)
     }
 
     private func estimateCalories() async {
@@ -100,13 +118,13 @@ struct WorkoutCompletionSummaryView: View {
         isEstimatingCalories = false
 
         // Save calories to the workout for history display
-        saveCaloriesToWorkout(calories, using: dependencies.workoutDataManager)
+        saveCaloriesToWorkout(calories)
     }
 
-    private func saveCaloriesToWorkout(_ calories: Int, using workoutManager: WorkoutDataManaging) {
+    private func saveCaloriesToWorkout(_ calories: Int) {
         var updatedWorkout = workout
         updatedWorkout.estimatedCalories = calories
-        workoutManager.updateWorkout(updatedWorkout)
+        history.update(updatedWorkout)
     }
 
     private func generateAISummary() async {

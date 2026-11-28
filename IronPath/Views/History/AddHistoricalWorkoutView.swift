@@ -4,8 +4,8 @@ struct AddHistoricalWorkoutView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
+    @Environment(WorkoutHistory.self) private var history
     @Environment(\.equipmentLoad) private var load
-    var onSave: () -> Void
 
     @State private var workoutName = ""
     @State private var workoutDate = Date()
@@ -16,8 +16,7 @@ struct AddHistoricalWorkoutView: View {
     @State private var showingExerciseSelector = false
     @State private var selectedExercise: WorkoutExercise?
 
-    init(onSave: @escaping () -> Void) {
-        self.onSave = onSave
+    init() {
         // Initialize with empty workout
         let emptyWorkout = Workout(
             name: "",
@@ -137,6 +136,7 @@ struct AddHistoricalWorkoutView: View {
 
                 ExerciseDetailSheet(
                     exercise: currentExercise,
+                    history: history,
                     onUpdate: { updatedExercise in
                         editorViewModel.updateExercise(updatedExercise)
                         selectedExercise = nil
@@ -188,8 +188,7 @@ struct AddHistoricalWorkoutView: View {
             weightUnit: load.unit
         )
 
-        WorkoutDataManager.shared.saveWorkout(workout)
-        onSave()
+        history.save(workout)
         dismiss()
     }
 }
@@ -197,5 +196,6 @@ struct AddHistoricalWorkoutView: View {
 #Preview {
     MainTabView()
         .environment(AppState())
+        .environment(DependencyContainer.shared.workoutHistory)
         .gymProfiles(DependencyContainer.shared.gymProfiles, workout: nil)
 }

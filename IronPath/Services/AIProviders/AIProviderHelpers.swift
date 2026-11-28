@@ -185,7 +185,7 @@ enum AIProviderHelpers {
     static func buildWorkoutSummaryPrompt(
         workout: Workout,
         recentWorkouts: [Workout],
-        personalRecords: [WorkoutPR]
+        personalRecords: [PersonalRecord]
     ) -> String {
         let weightUnit = workout.weightUnit
         let promptLoad = Self.promptLoad(for: weightUnit)
@@ -219,15 +219,13 @@ enum AIProviderHelpers {
             prompt += "\nPERSONAL RECORDS SET:\n"
             for pr in personalRecords {
                 let valueStr: String
-                switch pr.type {
+                switch pr.kind {
                 case .weight:
-                    valueStr = "\(promptLoad.promptText(pr.newValue)) \(weightUnit.abbreviation)"
+                    valueStr = "\(promptLoad.promptText(pr.value)) \(weightUnit.abbreviation)"
                 case .volume:
-                    valueStr = "\(promptLoad.promptText(pr.newValue)) \(weightUnit.abbreviation) total volume"
-                case .reps:
-                    valueStr = "\(Int(pr.newValue)) reps"
+                    valueStr = "\(promptLoad.promptText(pr.value)) \(weightUnit.abbreviation) total volume"
                 }
-                prompt += "- \(pr.exerciseName): \(valueStr) (\(pr.type.displayName))\n"
+                prompt += "- \(pr.exerciseName): \(valueStr) (\(pr.kind.displayName))\n"
             }
         }
 

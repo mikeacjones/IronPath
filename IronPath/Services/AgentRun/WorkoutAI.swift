@@ -46,7 +46,8 @@ final class WorkoutAI {
             techniqueOptions: request.techniques
                 ?? WorkoutGenerationOptions().applying(globalSettings: lifter.workoutPreferences.advancedTechniqueSettings),
             profile: lifter,
-            gymProfile: environment.gym() ?? .defaultProfile
+            gymProfile: environment.gym() ?? .defaultProfile,
+            history: environment.history()
         )
 
         return try await perform(
@@ -476,7 +477,7 @@ extension WorkoutAI {
     nonisolated struct Environment: Sendable {
         var lifter: @MainActor () -> UserProfile?
         var gym: @MainActor () -> GymProfile?
-        var history: @MainActor () -> [Workout]
+        var history: @MainActor () -> WorkoutHistory
         var connection: @MainActor () -> Connection?
         var summariesEnabled: @MainActor () -> Bool
         var transport: @MainActor (AIProviderType) -> any ModelTransport
@@ -484,12 +485,15 @@ extension WorkoutAI {
         var clock: any Clock<Duration>
         var limits = Limits()
 
-        /// `gym` reads the active Gym Profile from the app's `GymProfiles`.
-        nonisolated static func live(gym: @escaping @MainActor () -> GymProfile?) -> Environment {
+        /// `gym` reads the active Gym Profile from the app's `GymProfiles`; `history` is the app's Workout History.
+        nonisolated static func live(
+            gym: @escaping @MainActor () -> GymProfile?,
+            history: WorkoutHistory
+        ) -> Environment {
             Environment(
                 lifter: { CloudSyncManager.shared.loadUserProfile() },
                 gym: gym,
-                history: { WorkoutDataManager.shared.getWorkoutHistory() },
+                history: { history },
                 connection: {
                     let manager = AIProviderManager.shared
                     let provider = manager.selectedProviderType

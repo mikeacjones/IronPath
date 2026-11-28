@@ -62,6 +62,10 @@ final class CloudSyncManager {
     @ObservationIgnored
     private var gymRemoteChangeHandler: (@MainActor () -> Void)?
 
+    /// Workout History's subscriber; see `WorkoutHistoryStorage.onWorkoutHistoryReplaced`.
+    @ObservationIgnored
+    private var workoutHistoryReplacedHandler: (@MainActor () -> Void)?
+
     private init() {
         // Register for iCloud KV change notifications (always register, check availability when handling)
         NotificationCenter.default.addObserver(
@@ -223,13 +227,11 @@ final class CloudSyncManager {
         }
     }
 
-    func loadWorkoutHistory() -> [Workout] {
+    /// Returns [] when nothing is stored; throws when stored data exists and cannot be decoded.
+    func loadWorkoutHistory() throws -> [Workout] {
         // Return local data immediately (CloudKit fetches async on init)
-        if let data = UserDefaults.standard.data(forKey: "workout_history"),
-           let workouts = try? decoder.decode([Workout].self, from: data) {
-            return workouts
-        }
-        return []
+        guard let data = UserDefaults.standard.data(forKey: "workout_history") else { return [] }
+        return try decoder.decode([Workout].self, from: data)
     }
 
     private func saveWorkoutHistoryToCloud(_ data: Data) async {
@@ -290,6 +292,7 @@ final class CloudSyncManager {
 
                         self.restoredWorkoutsCount = restoredCount
                         NotificationCenter.default.post(name: .cloudDataDidSync, object: nil)
+                        workoutHistoryReplacedHandler?()
                         AppLogger.cloud.info("Restored \(restoredCount) workouts from iCloud")
                     } else if let localData, !localWorkouts.isEmpty, localUpdatedAt > cloudUpdatedAt {
                         // Local is newer and not empty, push to cloud
@@ -512,6 +515,7 @@ final class CloudSyncManager {
         defaults.removeObject(forKey: "anthropic_api_key")
         defaults.removeObject(forKey: "openai_api_key")
         defaults.removeObject(forKey: "exercisePreferences")
+        workoutHistoryReplacedHandler?()
         KeychainStore.delete(forKey: "anthropic_api_key")
         KeychainStore.delete(forKey: "openai_api_key")
 
@@ -579,5 +583,14 @@ extension CloudSyncManager: GymProfileStorage {
 
     func onRemoteChange(_ handler: @escaping @MainActor () -> Void) {
         gymRemoteChangeHandler = handler
+    }
+}
+
+// MARK: - Workout History Storage
+
+/// The only writer of the "workout_history" key.
+extension CloudSyncManager: WorkoutHistoryStorage {
+    func onWorkoutHistoryReplaced(_ handler: @escaping @MainActor () -> Void) {
+        workoutHistoryReplacedHandler = handler
     }
 }

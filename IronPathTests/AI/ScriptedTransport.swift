@@ -113,7 +113,7 @@ extension WorkoutAI {
         WorkoutAI(environment: Environment(
             lifter: { lifter },
             gym: { GymProfile.defaultProfile },
-            history: { history },
+            history: { WorkoutHistory.inMemory(history) },
             connection: { connected ? (.openai, "test-model", "test-key") : nil },
             summariesEnabled: { summariesEnabled },
             transport: { _ in transport },

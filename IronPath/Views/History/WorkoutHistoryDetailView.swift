@@ -6,12 +6,8 @@ struct WorkoutHistoryDetailView: View {
     @State private var viewModel: HistoryDetailViewModel
     @Environment(\.dismiss) var dismiss
 
-    init(workout: Workout, onDelete: (() -> Void)? = nil, onUpdate: ((Workout) -> Void)? = nil) {
-        _viewModel = State(initialValue: HistoryDetailViewModel(
-            workout: workout,
-            onDelete: onDelete,
-            onUpdate: onUpdate
-        ))
+    init(workout: Workout, history: WorkoutHistory) {
+        _viewModel = State(initialValue: HistoryDetailViewModel(workout: workout, history: history))
     }
 
     var body: some View {
