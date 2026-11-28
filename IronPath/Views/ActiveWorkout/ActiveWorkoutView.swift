@@ -192,13 +192,14 @@ struct ActiveWorkoutView: View {
                 onUpdate: { updatedExercise in
                     viewModel.handleExerciseUpdateFromSheet(updatedExercise)
                 },
-                onUpdateWithoutDismiss: { updatedExercise in
-                    // Update without dismissing - used for superset navigation
-                    // Also navigate to next exercise in group
-                    viewModel.updateExerciseAndNavigateToNext(updatedExercise)
+                onLogged: { updatedExercise, followUps in
+                    viewModel.carryOut(followUps, after: updatedExercise)
                 },
+                session: .live(in: viewModel.workout),
                 groupInfo: groupInfo,
-                onNavigateToNextInGroup: nil, // Navigation now handled by onUpdateWithoutDismiss
+                onNavigateToNextInGroup: { updatedExercise in
+                    viewModel.moveToNextInGroup(after: updatedExercise)
+                },
                 nextExerciseInGroup: nextExercise
             )
             .id(currentExercise.id) // Force SwiftUI to recreate view when exercise changes

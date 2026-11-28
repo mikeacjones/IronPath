@@ -80,7 +80,8 @@ extension XCUIApplication {
         let card = buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS 'sets'", name)).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5), file: file, line: line)
         card.tap()
-        XCTAssertTrue(staticTexts["Log Sets"].waitForExistence(timeout: 5), file: file, line: line)
+        // Superset sheets have no "Log Sets" title; wait for the set rows instead.
+        XCTAssertTrue(buttons["complete_set_button"].firstMatch.waitForExistence(timeout: 5), file: file, line: line)
     }
 
     /// Taps Finish (or Finish Early) and confirms any dialog/summary.

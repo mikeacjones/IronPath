@@ -12,16 +12,13 @@ struct TimedSetRow: View {
     let onUpdate: (ExerciseSet) -> Void
     let onDurationChanged: ((Int, TimeInterval) -> Void)?
     let onAddedWeightChanged: ((Int, Double?) -> Void)?
-    let suppressRestTimer: Bool
-    let isLastSet: Bool
-    let onSetCompleted: (() -> Void)?
+    let onLog: (SetLogging.Event) -> Void
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
 
     @Environment(DependencyContainer.self) private var dependencies
     @State private var addedWeight: Double?
     @State private var secondsString: String = ""
-    @State private var restTimerManager = RestTimerManager.shared
 
     private var timedConfig: TimedSetConfig? {
         self.set.timedSetConfig
@@ -147,10 +144,7 @@ struct TimedSetRow: View {
 
     private func uncompleteSet() {
         if isCompleted {
-            var updatedSet = set
-            updatedSet.completedAt = nil
-            updatedSet.timedSetConfig?.actualDuration = nil
-            onUpdate(updatedSet)
+            onLog(.uncomplete())
         }
     }
 }
@@ -164,9 +158,8 @@ struct ExerciseTimerView: View {
     let exerciseName: String
     let setNumber: Int
     let targetDuration: TimeInterval
+    let onStart: () -> Void
     let onTimerComplete: (TimeInterval) -> Void
-
-    @State private var restTimerManager = RestTimerManager.shared
 
     private var isOverTarget: Bool {
         timerManager.elapsedTime > targetDuration
@@ -206,10 +199,8 @@ struct ExerciseTimerView: View {
 
     private var startTimerButton: some View {
         Button {
-            // Cancel rest timer if it's running (user is starting next set early)
-            if restTimerManager.isActive {
-                restTimerManager.skipTimer()
-            }
+            // Starting the next set early ends any rest
+            onStart()
 
             timerManager.startCountdown(
                 exerciseName: exerciseName,

@@ -8,9 +8,7 @@ struct RestPauseSetRow: View {
     let exerciseName: String
     let equipment: Equipment
     let onUpdate: (ExerciseSet) -> Void
-    let isLastSet: Bool
-    let suppressRestTimer: Bool
-    let onSetCompleted: (() -> Void)?
+    let onLog: (SetLogging.Event) -> Void
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
 
@@ -18,8 +16,6 @@ struct RestPauseSetRow: View {
     @State private var localConfig: RestPauseConfig
     @State private var weight: Double?
     @State private var showEditSheet = false
-    @State private var activePauseTimer: Int? = nil
-    @State private var restTimerManager = RestTimerManager.shared
 
     init(
         set: ExerciseSet,
@@ -27,9 +23,7 @@ struct RestPauseSetRow: View {
         exerciseName: String,
         equipment: Equipment,
         onUpdate: @escaping (ExerciseSet) -> Void,
-        isLastSet: Bool = false,
-        suppressRestTimer: Bool = false,
-        onSetCompleted: (() -> Void)? = nil,
+        onLog: @escaping (SetLogging.Event) -> Void = { _ in },
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false
     ) {
@@ -38,9 +32,7 @@ struct RestPauseSetRow: View {
         self.exerciseName = exerciseName
         self.equipment = equipment
         self.onUpdate = onUpdate
-        self.isLastSet = isLastSet
-        self.suppressRestTimer = suppressRestTimer
-        self.onSetCompleted = onSetCompleted
+        self.onLog = onLog
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
         _localConfig = State(initialValue: set.restPauseConfig ?? RestPauseConfig())
@@ -109,32 +101,16 @@ struct RestPauseSetRow: View {
                 MiniSetRow(
                     miniSet: localConfig.miniSets[index],
                     isFirstSet: index == 0,
-                    pauseDuration: localConfig.pauseDuration,
-                    isPauseTimerActive: activePauseTimer == index,
                     isLiveWorkout: isLiveWorkout,
                     isPendingWorkout: isPendingWorkout,
                     onUpdate: { updatedMiniSet in
                         localConfig.miniSets[index] = updatedMiniSet
                         saveConfig()
-
-                        if updatedMiniSet.isCompleted && index < localConfig.miniSets.count - 1 {
-                            activePauseTimer = index + 1
-                            let pauseDuration = localConfig.pauseDuration
-                            Task {
-                                try? await Task.sleep(for: .seconds(pauseDuration))
-                                await MainActor.run { activePauseTimer = nil }
-                            }
-                        } else if updatedMiniSet.isCompleted && index == localConfig.miniSets.count - 1 {
-                            if !suppressRestTimer && !isLastSet {
-                                restTimerManager.startTimer(
-                                    duration: set.restPeriod,
-                                    exerciseName: exerciseName,
-                                    setNumber: set.setNumber
-                                )
-                            }
-                            onSetCompleted?()
-                        }
-                    }
+                    },
+                    onLog: { event in
+                        onLog(event)
+                    },
+                    part: index
                 )
             }
 
@@ -151,6 +127,12 @@ struct RestPauseSetRow: View {
             }
         }
         .background(isCompleted ? Color.green.opacity(0.1) : Color.green.opacity(0.05))
+        .onChange(of: set.restPauseConfig) { _, newConfig in
+            // Set Logging changes the mini-sets, so the local copy follows the set
+            if let newConfig, newConfig != localConfig {
+                localConfig = newConfig
+            }
+        }
         .sheet(isPresented: $showEditSheet) {
             RestPauseConfigEditor(
                 config: $localConfig,
@@ -166,13 +148,6 @@ struct RestPauseSetRow: View {
     private func saveConfig() {
         var updatedSet = set
         updatedSet.restPauseConfig = localConfig
-
-        if localConfig.miniSets.allSatisfy({ $0.isCompleted }) {
-            updatedSet.completedAt = Date()
-        } else {
-            updatedSet.completedAt = nil
-        }
-
         onUpdate(updatedSet)
     }
 }
@@ -182,145 +157,104 @@ struct RestPauseSetRow: View {
 struct MiniSetRow: View {
     let miniSet: RestPauseMiniSet
     let isFirstSet: Bool
-    let pauseDuration: TimeInterval
-    let isPauseTimerActive: Bool
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
     let onUpdate: (RestPauseMiniSet) -> Void
+    let onLog: (SetLogging.Event) -> Void
+    let part: Int
 
     @State private var reps: String
-    @State private var remainingPauseTime: TimeInterval = 0
-    @State private var pauseTimer: Timer?
 
     init(
         miniSet: RestPauseMiniSet,
         isFirstSet: Bool,
-        pauseDuration: TimeInterval,
-        isPauseTimerActive: Bool,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
-        onUpdate: @escaping (RestPauseMiniSet) -> Void
+        onUpdate: @escaping (RestPauseMiniSet) -> Void,
+        onLog: @escaping (SetLogging.Event) -> Void = { _ in },
+        part: Int = 0
     ) {
         self.miniSet = miniSet
         self.isFirstSet = isFirstSet
-        self.pauseDuration = pauseDuration
-        self.isPauseTimerActive = isPauseTimerActive
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
         self.onUpdate = onUpdate
+        self.onLog = onLog
+        self.part = part
 
         _reps = State(initialValue: isPendingWorkout ? String(miniSet.targetReps) : (miniSet.actualReps.map { String($0) } ?? String(miniSet.targetReps)))
     }
 
     var body: some View {
-        VStack(spacing: 4) {
-            if isPauseTimerActive {
-                HStack {
-                    Image(systemName: "timer")
-                        .foregroundStyle(.green)
-                        .symbolEffect(.pulse.wholeSymbol, options: .repeating)
-                    Text("Rest \(Int(remainingPauseTime))s...")
+        HStack(spacing: 12) {
+            VStack(spacing: 2) {
+                if isFirstSet {
+                    Text("Initial")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "pause")
                         .font(.caption)
-                        .fontWeight(.medium)
                         .foregroundStyle(.green)
-                        .monospacedDigit()
-                }
-                .padding(.vertical, 4)
-                .onAppear {
-                    startPauseCountdown()
-                }
-                .onDisappear {
-                    stopPauseCountdown()
+                    Text("Pause \(miniSet.miniSetNumber)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
+            .frame(width: 50)
 
-            HStack(spacing: 12) {
-                VStack(spacing: 2) {
-                    if isFirstSet {
-                        Text("Initial")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Image(systemName: "pause")
-                            .font(.caption)
-                            .foregroundStyle(.green)
-                        Text("Pause \(miniSet.miniSetNumber)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            Text("Target: \(miniSet.targetReps)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TextField("reps", text: $reps)
+                .keyboardType(.numberPad)
+                .textFieldStyle(.roundedBorder)
                 .frame(width: 50)
-
-                Text("Target: \(miniSet.targetReps)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                TextField("reps", text: $reps)
-                    .keyboardType(.numberPad)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 50)
-                    .onChange(of: reps) { _, newValue in
-                        var updatedMiniSet = miniSet
-                        if isPendingWorkout {
-                            updatedMiniSet.targetReps = Int(newValue) ?? miniSet.targetReps
-                        } else {
-                            updatedMiniSet.actualReps = Int(newValue)
-                            if !isLiveWorkout && updatedMiniSet.completedAt == nil {
-                                updatedMiniSet.completedAt = Date()
-                            }
-                        }
-                        onUpdate(updatedMiniSet)
+                .onChange(of: reps) { _, newValue in
+                    var updatedMiniSet = miniSet
+                    if isPendingWorkout {
+                        updatedMiniSet.targetReps = Int(newValue) ?? miniSet.targetReps
+                    } else {
+                        updatedMiniSet.actualReps = Int(newValue)
                     }
+                    onUpdate(updatedMiniSet)
+                }
 
-                Text("reps")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Text("reps")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
-                Spacer()
+            Spacer()
 
-                if isLiveWorkout && !isPendingWorkout {
-                    Button {
-                        markComplete()
-                    } label: {
-                        Image(systemName: miniSet.isCompleted ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(miniSet.isCompleted ? .green : .gray)
-                    }
+            if isLiveWorkout && !isPendingWorkout {
+                Button {
+                    markComplete()
+                } label: {
+                    Image(systemName: miniSet.isCompleted ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(miniSet.isCompleted ? .green : .gray)
                 }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 6)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .onChange(of: miniSet.isCompleted) { _, nowCompleted in
+            // Completion may have recorded different reps than the field holds,
+            // such as the target for text that did not parse
+            guard nowCompleted, !isPendingWorkout else { return }
+            if let recordedReps = miniSet.actualReps, reps != String(recordedReps) {
+                reps = String(recordedReps)
+            }
         }
     }
 
     private func markComplete() {
-        var updatedMiniSet = miniSet
-
-        if !miniSet.isCompleted {
-            updatedMiniSet.actualReps = Int(reps)
-            updatedMiniSet.completedAt = Date()
+        if miniSet.isCompleted {
+            onLog(.uncomplete(part: part))
         } else {
-            updatedMiniSet.completedAt = nil
+            onLog(.complete(.init(reps: Int(reps)), part: part))
         }
-
-        onUpdate(updatedMiniSet)
-    }
-
-    private func startPauseCountdown() {
-        remainingPauseTime = pauseDuration
-        pauseTimer?.invalidate()
-        pauseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            if remainingPauseTime > 0 {
-                remainingPauseTime -= 1
-            } else {
-                stopPauseCountdown()
-            }
-        }
-    }
-
-    private func stopPauseCountdown() {
-        pauseTimer?.invalidate()
-        pauseTimer = nil
     }
 }
 

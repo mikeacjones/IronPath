@@ -11,6 +11,7 @@
 | `GymProfiles.swift` | GymProfiles (all profiles, the active one, edits), GymProfileStorage seam, InMemoryGymProfileStorage | Multi-gym support, saving or loading gym profiles, tests that need profiles |
 | `WeightUnit.swift` | WeightUnit enum and the conversion factors | Unit conversion |
 | `ExerciseGroup.swift` | Supersets, circuits, giant sets grouping | Implementing grouped exercises |
+| `SetLogging.swift` | Set Logging: `log` (pure: set completion, un-completion, rest and superset follow-ups) and `carryOut` (timers); per-set-type rules | Completing or un-completing a set, rest timer starts, superset moves, historical entry completion |
 | `AdvancedSetTypes.swift` | Drop sets, rest-pause, warmup set configs | Adding advanced set features |
 | `EquipmentLoad/` | Equipment Load: loadable weights, plate breakdowns, weight show/read (`EquipmentLoad.swift`, loading rules in `LoadingRules.swift`, text-field edit rules in `WeightFieldModel.swift`) | Rounding to loadable weights, plate math, unit in effect, Gym Profile unit change |
 | `CableMachineConfig.swift` | Cable machine weight stack settings | Cable calculator, equipment config |

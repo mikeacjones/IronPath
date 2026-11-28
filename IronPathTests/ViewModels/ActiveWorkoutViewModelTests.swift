@@ -170,6 +170,25 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertFalse(sut.showCompletionSummary)
     }
 
+    // MARK: - Superset "Next" button
+
+    func testMoveToNextInGroup_KeepsTheSheetAndSwapsToTheNextExercise() async throws {
+        // Found in the simulator: the "Next:" button dismissed the sheet instead.
+        let ids = sut.workout.exercises.map(\.id)
+        sut.workout.exerciseGroups = [ExerciseGroup(groupType: .superset, exerciseIds: ids)]
+        var first = sut.workout.exercises[0]
+        sut.selectedExercise = first
+        first.notes = "edited before moving on"
+
+        sut.moveToNextInGroup(after: first)
+
+        XCTAssertEqual(sut.workout.exercises[0].notes, "edited before moving on", "the exercise is stored")
+        XCTAssertTrue(sut.isNavigatingBetweenExercises)
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(sut.selectedExercise?.id, ids[1])
+        XCTAssertFalse(mockRestTimerManager.wasSkipped, "moving on changes no timers")
+    }
+
     // MARK: - Cancel Workout Tests
 
     func testCancelWorkout_StopsRestTimer() {

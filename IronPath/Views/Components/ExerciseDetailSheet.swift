@@ -14,9 +14,10 @@ struct ExerciseDetailSheet: View {
     init(
         exercise: WorkoutExercise,
         onUpdate: @escaping (WorkoutExercise) -> Void,
-        onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)? = nil,
+        onLogged: ((WorkoutExercise, [SetLogging.FollowUp]) -> Void)? = nil,
+        session: SetLogging.Session? = nil,
         groupInfo: ExerciseGroupInfo? = nil,
-        onNavigateToNextInGroup: (() -> Void)? = nil,
+        onNavigateToNextInGroup: ((WorkoutExercise) -> Void)? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
@@ -30,10 +31,11 @@ struct ExerciseDetailSheet: View {
             showVideosOverride: showVideosOverride,
             showFormTipsOverride: showFormTipsOverride,
             groupInfo: groupInfo,
-            nextExerciseInGroup: nextExerciseInGroup
+            nextExerciseInGroup: nextExerciseInGroup,
+            session: session
         )
         vm.onUpdate = onUpdate
-        vm.onUpdateWithoutDismiss = onUpdateWithoutDismiss
+        vm.onLogged = onLogged
         vm.onNavigateToNextInGroup = onNavigateToNextInGroup
         _viewModel = State(initialValue: vm)
     }
@@ -224,11 +226,9 @@ struct ExerciseDetailSheet: View {
                     onAddedWeightChanged: { changedSetIndex, newWeight in
                         viewModel.propagateAddedWeight(from: changedSetIndex, newWeight: newWeight)
                     },
-                    suppressRestTimer: viewModel.suppressRestTimer(for: set.setType),
-                    isLastSet: viewModel.isLastSet(index: setIndex),
-                    onSetCompleted: (viewModel.isLiveWorkout && viewModel.isInSuperset) ? {
-                        viewModel.handleSupersetSetCompletion(forSetIndex: setIndex)
-                    } : nil,
+                    onLog: { event in
+                        viewModel.log(event, on: set.id)
+                    },
                     isLiveWorkout: viewModel.isLiveWorkout,
                     isPendingWorkout: viewModel.isPendingWorkout,
                     workingSetNumber: viewModel.workingSetNumber(forSetIndex: setIndex),

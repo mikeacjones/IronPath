@@ -169,9 +169,11 @@ struct AddHistoricalWorkoutView: View {
 
         // Mark all sets as completed
         var completedExercises = editorViewModel.workout.exercises
-        for i in 0..<completedExercises.count {
-            for j in 0..<completedExercises[i].sets.count {
-                completedExercises[i].sets[j].completeForHistoricalEntry(at: workoutDate)
+        for i in completedExercises.indices {
+            for set in completedExercises[i].sets {
+                completedExercises[i] = SetLogging.log(
+                    .complete(), on: set.id, of: completedExercises[i], in: .historical, at: workoutDate
+                ).exercise
             }
         }
 
