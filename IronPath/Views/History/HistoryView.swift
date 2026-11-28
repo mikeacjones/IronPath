@@ -53,6 +53,7 @@ private struct HistoryContent: View {
                         } label: {
                             Label("Add Workout", systemImage: "plus")
                         }
+                        .accessibilityIdentifier("add_historical_workout_button")
 
                         Button {
                             viewModel.showingImportWizard = true
@@ -69,7 +70,7 @@ private struct HistoryContent: View {
                 WorkoutHistoryDetailView(workout: workout, history: history)
             }
             .sheet(isPresented: $viewModel.showingAddWorkout) {
-                AddHistoricalWorkoutView()
+                HistoricalWorkoutEditor()
             }
             .sheet(isPresented: $viewModel.showingImportWizard) {
                 ImportWizardView()

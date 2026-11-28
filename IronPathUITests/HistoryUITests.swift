@@ -75,3 +75,59 @@ final class HistoryUITests: XCTestCase {
         app.terminate()
     }
 }
+
+final class HistoricalEditorUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    /// IronPath-1u8.9: with a kg gym, adding a historical workout shows and stores kg.
+    func testAddHistoricalWorkoutWithKgGym() {
+        let app = XCUIApplication.ironPath(locale: "en_US", language: "en")
+        app.launch()
+        app.completeOnboardingIfNeeded()
+        app.setGymUnitToKilograms()
+        app.tab("History")
+        app.buttons["add_workout_menu"].firstMatch.tap()
+        let add = app.buttons["add_historical_workout_button"]
+        XCTAssertTrue(add.waitForExistence(timeout: 3))
+        add.tap()
+        sleep(1)
+        attachScreenshot(app, "editor-empty")
+        attachHierarchy(app, "editor-empty-tree")
+        XCTAssertFalse(app.buttons["historical_editor_save"].isEnabled, "Save must be disabled with no exercises")
+
+        let name = app.textFields["Workout Name"]
+        name.tap()
+        name.typeText("Old Push")
+        app.buttons["Add Exercise"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Barbell Bench Press")
+        app.buttons["Barbell Bench Press, Barbell • Chest"].tap()
+        sleep(1)
+        attachScreenshot(app, "editor-with-exercise")
+        attachHierarchy(app, "editor-with-exercise-tree")
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Barbell Bench Press, 3 sets'")).firstMatch
+        // Adding an exercise opens its sheet; tap the card only if it did not.
+        if !app.staticTexts["Edit Exercise"].waitForExistence(timeout: 2) { card.tap() }
+        let weight = app.textFields.matching(NSPredicate(format: "placeholderValue == 'Weight'")).element(boundBy: 0)
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        attachScreenshot(app, "editor-sets")
+        XCTAssertTrue(app.staticTexts["kg"].exists, "the editor must show kg for a kg gym")
+        weight.tap()
+        weight.typeText("60")
+        app.buttons["Done"].firstMatch.tap()
+        sleep(1)
+        app.buttons["historical_editor_save"].tap()
+        sleep(1)
+        attachScreenshot(app, "history-after-add")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Old Push'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the added workout should be listed")
+        row.tap()
+        sleep(1)
+        attachScreenshot(app, "detail")
+        attachHierarchy(app, "detail-tree")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '60 kg'")).firstMatch.exists,
+                      "detail should show 60 kg")
+    }
+}

@@ -93,6 +93,16 @@ final class HistoryViewModel {
 
     // MARK: - Data Operations
 
+    /// Save a new workout. A workout whose id is already saved is ignored.
+    func addWorkout(_ workout: Workout) {
+        history.save(workout)
+    }
+
+    /// Replace the saved workout with the same id. History re-sorts, so a changed date moves it.
+    func updateWorkout(_ workout: Workout) {
+        history.update(workout)
+    }
+
     /// Delete a workout
     func deleteWorkout(_ workout: Workout) {
         history.delete(workout.id)
@@ -149,10 +159,9 @@ final class HistoryDetailViewModel {
 
     // MARK: - Actions
 
-    /// Update the workout after editing
-    func updateWorkout(_ updatedWorkout: Workout) {
+    /// Show the workout as the editor saved it. The editor writes it to history itself.
+    func workoutEdited(_ updatedWorkout: Workout) {
         workout = updatedWorkout
-        history.update(updatedWorkout)
     }
 
     /// Delete the workout
