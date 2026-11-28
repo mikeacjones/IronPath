@@ -6,12 +6,12 @@ import SwiftUI
 final class ExerciseReplacementViewModelTests: XCTestCase {
 
     var sut: ExerciseReplacementViewModel!
-    var mockAIProviderManager: MockAIProviderManager!
+    var transport: ScriptedTransport!
     var mockSimilarityService: MockExerciseSimilarityService!
     var mockGymProfileManager: MockGymProfileManager!
 
     override func setUp() async throws {
-        mockAIProviderManager = MockAIProviderManager()
+        transport = ScriptedTransport([])
         mockSimilarityService = MockExerciseSimilarityService()
         mockGymProfileManager = MockGymProfileManager()
 
@@ -19,7 +19,7 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
         mockGymProfileManager.addProfile(TestData.sampleGymProfile)
 
         sut = ExerciseReplacementViewModel(
-            aiProviderManager: mockAIProviderManager,
+            workoutAI: WorkoutAI.scripted(transport),
             similarityService: mockSimilarityService,
             gymProfileManager: mockGymProfileManager,
             exerciseCountProvider: { 100 }
@@ -28,7 +28,7 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
 
     override func tearDown() async throws {
         sut = nil
-        mockAIProviderManager = nil
+        transport = nil
         mockSimilarityService = nil
         mockGymProfileManager = nil
     }
@@ -228,26 +228,64 @@ final class ExerciseReplacementViewModelTests: XCTestCase {
         XCTAssertTrue(sut.showError)
     }
 
-    func testRequestAIReplacement_SetsLoadingState() async {
-        let exercise = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 0)
-        sut.exerciseToReplace = exercise
+    private func makeConfiguredSUT(_ steps: [ScriptedTransport.Step]) -> ScriptedTransport {
+        let scripted = ScriptedTransport(steps)
+        sut = ExerciseReplacementViewModel(
+            workoutAI: WorkoutAI.scripted(scripted),
+            similarityService: mockSimilarityService,
+            gymProfileManager: mockGymProfileManager,
+            exerciseCountProvider: { 100 }
+        )
+        sut.exerciseToReplace = TestData.workoutExercise(exercise: TestData.benchPress, orderIndex: 2)
+        sut.replacementNotes = "Shoulder hurts"
         sut.configure(
             userProfile: TestData.sampleUserProfile,
             currentWorkout: TestData.sampleWorkout,
             currentWorkoutExercises: []
         )
+        return scripted
+    }
 
-        // Start the request but don't wait
-        let task = Task {
-            await sut.requestAIReplacement()
-        }
+    func testRequestAIReplacement_WithReply_ReplacesExerciseAndSendsReason() async throws {
+        let scripted = makeConfiguredSUT([ScriptedTransport.text("""
+            {"name": "Incline Dumbbell Press", "sets": 3, "reps": "8-10", "weight": 50,
+             "restSeconds": 90, "equipment": "dumbbells", "primaryMuscles": ["chest"], "notes": "Easier on shoulders"}
+            """)])
+        var replacement: WorkoutExercise?
+        sut.onReplacement = { _, new in replacement = new }
 
-        // Give it a moment to set loading state
-        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms
+        await sut.requestAIReplacement()
 
-        // Loading should be true during the request
-        // (Note: This is a timing-dependent test)
+        XCTAssertEqual(replacement?.exercise.name, "Incline Dumbbell Press")
+        XCTAssertEqual(replacement?.orderIndex, 2)
+        XCTAssertEqual(replacement?.sets.count, 3)
+        XCTAssertNil(sut.error)
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertNil(sut.exerciseToReplace)
 
-        await task.value // Wait for completion
+        let requests = await scripted.requests
+        XCTAssertEqual(requests.count, 1)
+        guard case .user(let prompt) = requests[0].turns[0] else { return XCTFail("Expected a user turn") }
+        XCTAssertTrue(prompt.contains("Reason for replacement: Shoulder hurts"))
+    }
+
+    func testRequestAIReplacement_WithTransportFailure_ShowsErrorText() async {
+        _ = makeConfiguredSUT([.failure(.rejected(status: 401, message: nil))])
+
+        await sut.requestAIReplacement()
+
+        XCTAssertEqual(sut.error, TransportError.rejected(status: 401, message: nil).displayText)
+        XCTAssertTrue(sut.showError)
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertNotNil(sut.exerciseToReplace)
+    }
+
+    func testRequestAIReplacement_WithMalformedReply_ShowsErrorText() async {
+        _ = makeConfiguredSUT([ScriptedTransport.text("Sorry, I can't do that.")])
+
+        await sut.requestAIReplacement()
+
+        XCTAssertEqual(sut.error, WorkoutAIError.unusableReply("").errorDescription)
+        XCTAssertTrue(sut.showError)
     }
 }

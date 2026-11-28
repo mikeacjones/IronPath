@@ -3,6 +3,7 @@ import SwiftUI
 /// View for adding new custom equipment with AI-powered exercise generation
 struct AddCustomEquipmentView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var equipmentManager = EquipmentManager.shared
     @State private var aiProviderManager = AIProviderManager.shared
 
@@ -224,15 +225,9 @@ struct AddCustomEquipmentView: View {
 
         Task {
             do {
-                let provider = aiProviderManager.currentProvider
-
-                // Get existing exercise names to avoid duplicates
-                let existingNames = CustomExerciseStore.shared.getAllExerciseNames()
-
-                let exercises = try await provider.generateEquipmentExercises(
-                    equipmentName: trimmedName,
-                    equipmentType: selectedType,
-                    existingExerciseNames: existingNames
+                let exercises = try await dependencies.workoutAI.exercises(
+                    forEquipmentNamed: trimmedName,
+                    type: selectedType
                 )
 
                 // Create the equipment object

@@ -162,7 +162,7 @@ final class DependencyContainer {
     /// Create an ExerciseReplacementViewModel with all dependencies
     func makeExerciseReplacementViewModel() -> ExerciseReplacementViewModel {
         ExerciseReplacementViewModel(
-            aiProviderManager: aiProviderManager,
+            workoutAI: workoutAI,
             similarityService: similarityService,
             gymProfileManager: gymProfileManager
         )

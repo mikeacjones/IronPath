@@ -2,9 +2,10 @@ import Foundation
 
 // MARK: - Workout AI
 
-/// Everything the app asks of a language model about a workout. Today that is one
-/// operation, `generateWorkout`, which performs an Agent Run: one conversation with the
-/// model, from the lifter's request to a finished workout.
+/// Everything the app asks of a language model about a workout. `generateWorkout` performs
+/// an Agent Run: one conversation with the model, from the lifter's request to a finished
+/// workout. The other operations (`replacement`, `customExercise`, `exercises`,
+/// `estimatedCalories`, `summary`; see WorkoutAI+SingleRequests.swift) are one request each.
 ///
 /// The module owns the conversation as `[Turn]`, the turn loop, the self-refine pass,
 /// spacing between requests, the hard deadline, and cancellation. Provider, model and key
@@ -327,7 +328,7 @@ final class WorkoutAI {
         return workout
     }
 
-    private static func toolSpec(from definition: [String: Any]) -> ToolSpec? {
+    static func toolSpec(from definition: [String: Any]) -> ToolSpec? {
         guard let name = definition["name"] as? String,
               let description = definition["description"] as? String,
               let schema = definition["input_schema"] as? [String: Any],
@@ -464,6 +465,9 @@ extension WorkoutAI {
         /// Hard deadline on the whole run.
         var total: Duration = .seconds(180)
         var perRequest: Duration = .seconds(30)
+        /// Per-request limit for the single-request operations, whose replies (a list of
+        /// exercises) are longer than an Agent Run turn.
+        var singleRequest: Duration = .seconds(60)
         /// Least time between the end of one request and the start of the next.
         var minSpacing: Duration = .seconds(1)
     }
@@ -472,7 +476,9 @@ extension WorkoutAI {
     nonisolated struct Environment: Sendable {
         var lifter: @MainActor () -> UserProfile?
         var gym: @MainActor () -> GymProfile?
+        var history: @MainActor () -> [Workout]
         var connection: @MainActor () -> Connection?
+        var summariesEnabled: @MainActor () -> Bool
         var transport: @MainActor (AIProviderType) -> any ModelTransport
         var log: @MainActor (APILogEntry) -> Void
         var clock: any Clock<Duration>
@@ -481,12 +487,14 @@ extension WorkoutAI {
         nonisolated static let live = Environment(
             lifter: { CloudSyncManager.shared.loadUserProfile() },
             gym: { GymProfileManager.shared.activeProfile },
+            history: { WorkoutDataManager.shared.getWorkoutHistory() },
             connection: {
                 let manager = AIProviderManager.shared
                 let provider = manager.selectedProviderType
                 guard let key = manager.getAPIKey(for: provider), !key.isEmpty else { return nil }
                 return (provider, manager.currentModelId, key)
             },
+            summariesEnabled: { AppSettings.shared.showAIWorkoutSummary },
             transport: { provider in
                 let format: any WireFormat = switch provider {
                 case .anthropic: AnthropicWireFormat()

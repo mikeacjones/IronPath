@@ -97,3 +97,28 @@ final class TestClock: Clock, @unchecked Sendable {
         }
     }
 }
+
+extension WorkoutAI {
+    /// A `WorkoutAI` whose transport is `transport` and whose lifter, gym, history and settings
+    /// are the given values.
+    @MainActor
+    static func scripted(
+        _ transport: ScriptedTransport,
+        lifter: UserProfile? = TestData.sampleUserProfile,
+        history: [Workout] = [],
+        summariesEnabled: Bool = true,
+        connected: Bool = true,
+        log: @escaping @MainActor (APILogEntry) -> Void = { _ in }
+    ) -> WorkoutAI {
+        WorkoutAI(environment: Environment(
+            lifter: { lifter },
+            gym: { GymProfile.defaultProfile },
+            history: { history },
+            connection: { connected ? (.openai, "test-model", "test-key") : nil },
+            summariesEnabled: { summariesEnabled },
+            transport: { _ in transport },
+            log: log,
+            clock: TestClock()
+        ))
+    }
+}

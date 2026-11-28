@@ -103,6 +103,12 @@ final class MockActiveWorkoutManager: ActiveWorkoutManaging {
         activeWorkout = workout
     }
 
+    var persistedWorkoutCleared = false
+
+    func clearPersistedWorkout() {
+        persistedWorkoutCleared = true
+    }
+
     func completeWorkout() -> Workout? {
         guard let workout = activeWorkout else { return nil }
         var completed = workout
@@ -241,74 +247,5 @@ final class MockExerciseSimilarityService: ExerciseSimilarityServicing {
 
     func getSimilarExercises(for exercise: Exercise, limit: Int) -> [ExerciseSimilarity] {
         return Array(similarExercises.prefix(limit))
-    }
-}
-
-// MARK: - Mock AI Provider Manager
-
-@MainActor
-final class MockAIProviderManager: AIProviderManaging {
-    var mockProvider: AIProvider = MockAIProvider()
-
-    var currentProvider: AIProvider {
-        mockProvider
-    }
-
-    var isConfigured: Bool = true
-}
-
-// MARK: - Mock AI Provider
-
-final class MockAIProvider: AIProvider {
-    var id = "mock"
-    var displayName = "Mock Provider"
-    var iconName = "wand.and.stars"
-    var availableModels: [AIModel] = []
-    var selectedModel: AIModel = AIModel(
-        id: "mock-model",
-        displayName: "Mock Model",
-        description: "For testing",
-        costTier: .low,
-        providerId: "mock"
-    )
-    var isConfigured = true
-    var apiKeyURL: URL? = nil
-    var setupInstructions = "Mock setup"
-
-    var replacementExercise: WorkoutExercise?
-    var shouldThrow = false
-
-    func replaceExercise(
-        exercise: WorkoutExercise,
-        profile: UserProfile,
-        reason: String?,
-        currentWorkout: Workout
-    ) async throws -> WorkoutExercise {
-        if shouldThrow { throw AIProviderError.invalidResponse }
-        return replacementExercise ?? exercise
-    }
-
-    func generateCustomExercise(description: String, profile: UserProfile) async throws -> Exercise {
-        throw AIProviderError.unsupportedOperation
-    }
-
-    func generateEquipmentExercises(
-        equipmentName: String,
-        equipmentType: CustomEquipment.CustomEquipmentType,
-        existingExerciseNames: [String]
-    ) async throws -> [ExerciseDraft] {
-        return []
-    }
-
-    func estimateCaloriesBurned(workoutSummary: String) async throws -> Int {
-        return 300
-    }
-
-    func generateWorkoutSummary(
-        workout: Workout,
-        recentWorkouts: [Workout],
-        personalRecords: [WorkoutPR]
-    ) async throws -> String {
-        return "Great workout!"
     }
 }

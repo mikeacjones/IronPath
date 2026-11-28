@@ -41,7 +41,9 @@ final class WorkoutAITests: XCTestCase {
         WorkoutAI(environment: WorkoutAI.Environment(
             lifter: { lifter },
             gym: { GymProfile.defaultProfile },
+            history: { [] },
             connection: { connected ? (provider, "test-model", "test-key") : nil },
+            summariesEnabled: { true },
             transport: { type in
                 providers?(type)
                 return transport

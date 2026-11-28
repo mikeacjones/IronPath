@@ -3,56 +3,15 @@ import OSLog
 
 // MARK: - AI Provider Helpers
 
-/// Shared helper functions for AI providers to ensure consistent prompt building and response parsing
+/// Prompt text for the single-request operations of `WorkoutAI`
 enum AIProviderHelpers {
-
-    // MARK: - Exercise Database Lookup
-
-    /// Find a matching exercise from the database by name
-    /// Returns the database exercise (with video URL) if found, otherwise creates a new one
-    static func findOrCreateExercise(
-        name: String,
-        primaryMuscleGroups: Set<MuscleGroup>,
-        equipment: Equipment
-    ) -> Exercise {
-        let lowercasedName = name.lowercased()
-
-        // Try exact match
-        if let dbExercise = ExerciseDatabase.shared.exercises.first(where: {
-            $0.name.lowercased() == lowercasedName
-        }) {
-            return dbExercise
-        }
-
-        // Try fuzzy match
-        if let dbExercise = ExerciseDatabase.shared.exercises.first(where: {
-            $0.name.lowercased().contains(lowercasedName) ||
-            lowercasedName.contains($0.name.lowercased())
-        }) {
-            return dbExercise
-        }
-
-        // Create new exercise
-        return Exercise(
-            name: name,
-            primaryMuscleGroups: primaryMuscleGroups,
-            equipment: equipment
-        )
-    }
-
-    private static func workoutsMostRecentFirst(_ workouts: [Workout]) -> [Workout] {
-        workouts.sorted {
-            ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt)
-        }
-    }
 
     // MARK: - Available Exercises
 
     /// Get available exercises filtered by equipment and muscle groups, formatted for AI prompt
     static func getAvailableExercisesPrompt(
         muscleGroups: Set<MuscleGroup>,
-        availableEquipment: Set<Equipment>,
-        workoutHistory: [Workout]
+        availableEquipment: Set<Equipment>
     ) -> String {
         // Get available specific machines from active gym profile
         let availableMachines = GymProfileManager.shared.activeProfile?.availableMachines ?? []
@@ -105,35 +64,10 @@ enum AIProviderHelpers {
             }
             result += "  Difficulty: \(exercise.difficulty.rawValue)\n"
 
-            // Add history for this exercise
-            let exerciseHistory = getExerciseHistory(exerciseName: exercise.name, from: workoutHistory)
-            if !exerciseHistory.isEmpty {
-                result += "  Recent History: \(exerciseHistory)\n"
-            }
-
             result += "\n"
         }
 
         return result
-    }
-
-    /// Get exercise history string for a specific exercise
-    private static func getExerciseHistory(exerciseName: String, from workouts: [Workout]) -> String {
-        var history: [String] = []
-
-        for workout in workoutsMostRecentFirst(workouts).prefix(5) {
-            for exercise in workout.exercises where exercise.exercise.name.lowercased() == exerciseName.lowercased() {
-                let completedSets = exercise.sets.filter { $0.completedAt != nil }
-                if let lastSet = completedSets.last, let weight = lastSet.weight {
-                    let reps = lastSet.actualReps ?? lastSet.targetReps
-                    let dateStr = workout.completedAt?.formatted(date: .abbreviated, time: .omitted) ?? "recent"
-                    let weightStr = workout.weightUnit.format(weight)
-                    history.append("\(dateStr): \(weightStr) x \(reps)")
-                }
-            }
-        }
-
-        return history.prefix(3).joined(separator: ", ")
     }
 
     // MARK: - Prompt Building
@@ -195,87 +129,6 @@ enum AIProviderHelpers {
         """
 
         return prompt
-    }
-
-    // MARK: - Response Parsing
-
-    /// Parse exercise replacement response
-    static func parseExerciseReplacementResponse(_ response: String, originalExercise: WorkoutExercise) throws -> WorkoutExercise {
-        var jsonString = response
-        if let jsonStart = response.firstIndex(of: "{"),
-           let jsonEnd = response.lastIndex(of: "}"),
-           jsonStart <= jsonEnd {
-            jsonString = String(response[jsonStart...jsonEnd])
-        }
-
-        guard let jsonData = jsonString.data(using: .utf8) else {
-            throw AIProviderError.parseError(detail: "Could not convert response to data")
-        }
-
-        let decoder = JSONDecoder()
-        let exerciseJSON = try decoder.decode(ExerciseJSON.self, from: jsonData)
-
-        let exercise = findOrCreateExercise(
-            name: exerciseJSON.name,
-            primaryMuscleGroups: Set(exerciseJSON.primaryMuscles.compactMap { MuscleGroup(rawValue: $0) }),
-            equipment: Equipment.fromString(exerciseJSON.equipment)
-        )
-
-        let targetReps = Int(exerciseJSON.reps.components(separatedBy: "-").first ?? "10") ?? 10
-
-        let sets: [ExerciseSet] = (1...exerciseJSON.sets).map { setNum in
-            ExerciseSet(
-                setNumber: setNum,
-                setType: .standard,
-                targetReps: targetReps,
-                weight: exerciseJSON.weight,
-                restPeriod: TimeInterval(exerciseJSON.restSeconds)
-            )
-        }
-
-        return WorkoutExercise(
-            exercise: exercise,
-            sets: sets,
-            orderIndex: originalExercise.orderIndex,
-            notes: exerciseJSON.notes ?? ""
-        )
-    }
-
-    /// Parse custom exercise response
-    static func parseCustomExerciseResponse(_ response: String) throws -> Exercise {
-        var jsonString = response
-        if let jsonStart = response.firstIndex(of: "{"),
-           let jsonEnd = response.lastIndex(of: "}"),
-           jsonStart <= jsonEnd {
-            jsonString = String(response[jsonStart...jsonEnd])
-        }
-
-        guard let jsonData = jsonString.data(using: .utf8) else {
-            throw AIProviderError.parseError(detail: "Could not convert response to data")
-        }
-
-        let decoder = JSONDecoder()
-        let exerciseJSON = try decoder.decode(CustomExerciseJSON.self, from: jsonData)
-
-        return Exercise(
-            name: exerciseJSON.name,
-            primaryMuscleGroups: Set(exerciseJSON.primaryMuscles.compactMap { MuscleGroup(rawValue: $0) }),
-            secondaryMuscleGroups: Set(exerciseJSON.secondaryMuscles.compactMap { MuscleGroup(rawValue: $0) }),
-            equipment: Equipment.fromString(exerciseJSON.equipment),
-            difficulty: ExerciseDifficulty(rawValue: exerciseJSON.difficulty) ?? .intermediate,
-            instructions: exerciseJSON.instructions,
-            formTips: exerciseJSON.formTips,
-            isCustom: true
-        )
-    }
-
-    /// Parse calorie estimation response
-    static func parseCalorieEstimation(_ response: String) -> Int {
-        let numbers = response.components(separatedBy: CharacterSet.decimalDigits.inverted)
-            .compactMap { Int($0) }
-            .filter { $0 > 0 && $0 < 5000 }
-
-        return numbers.first ?? 200
     }
 
     // MARK: - Prompt Templates

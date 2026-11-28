@@ -75,6 +75,11 @@ protocol ActiveWorkoutManaging: AnyObject, Sendable {
     /// Update the current workout state
     func updateWorkout(_ workout: Workout)
 
+    /// Removes the saved copy of the active workout so a relaunch does not restore it,
+    /// while keeping the workout in memory (its screen stays up, e.g. for the completion
+    /// summary). Later updates are not persisted. `startWorkout` resumes persistence.
+    func clearPersistedWorkout()
+
     /// Complete and save the current workout
     func completeWorkout() -> Workout?
 
@@ -253,9 +258,6 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
 /// Protocol for managing AI provider access
 @MainActor
 protocol AIProviderManaging: AnyObject, Sendable {
-    /// Get the currently selected provider
-    var currentProvider: AIProvider { get }
-
     /// Check if the current provider is configured
     var isConfigured: Bool { get }
 }

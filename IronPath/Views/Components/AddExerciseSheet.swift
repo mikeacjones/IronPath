@@ -8,6 +8,7 @@ struct AddExerciseSheet: View {
     let onAdd: (Exercise) -> Void
 
     @Environment(\.dismiss) var dismiss
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var selectedTab = 0
     @State private var searchText = ""
     @State private var selectedMuscleGroup: MuscleGroup?
@@ -231,7 +232,7 @@ struct AddExerciseSheet: View {
         generationError = nil
 
         // Use active gym profile's equipment if available
-        guard let profile = userProfile else {
+        guard userProfile != nil else {
             generationError = "User profile not available"
             isGenerating = false
             return
@@ -239,11 +240,7 @@ struct AddExerciseSheet: View {
 
         Task {
             do {
-                let provider = AIProviderManager.shared.currentProvider
-                let exercise = try await provider.generateCustomExercise(
-                    description: customPrompt,
-                    profile: profile
-                )
+                let exercise = try await dependencies.workoutAI.customExercise(describedAs: customPrompt)
 
                 await MainActor.run {
                     // Check for duplicates before adding

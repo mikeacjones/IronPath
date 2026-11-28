@@ -92,38 +92,13 @@ struct WorkoutCompletionSummaryView: View {
     private func estimateCalories() async {
         isEstimatingCalories = true
 
-        let summary = HealthKitManager.shared.createWorkoutSummaryForCalorieEstimation(
-            workout: workout,
-            userProfile: userProfile
-        )
+        let calories = await dependencies.workoutAI.estimatedCalories(for: workout)
 
-        let aiProvider = dependencies.aiProviderManager.currentProvider
-        let workoutManager = dependencies.workoutDataManager
+        estimatedCalories = calories
+        isEstimatingCalories = false
 
-        do {
-            let calories = try await aiProvider.estimateCaloriesBurned(workoutSummary: summary)
-            await MainActor.run {
-                // Ensure we never show 0 calories
-                let finalCalories = max(calories, 50)
-                estimatedCalories = finalCalories
-                isEstimatingCalories = false
-
-                // Save calories to the workout for history display
-                saveCaloriesToWorkout(finalCalories, using: workoutManager)
-            }
-        } catch {
-            // Fallback to a simple estimate based on duration
-            let durationMinutes = (workout.duration ?? 0) / 60
-            let fallbackCalories = Int(durationMinutes * 5) // ~5 cal/min conservative estimate
-            await MainActor.run {
-                let finalCalories = max(fallbackCalories, 50)
-                estimatedCalories = finalCalories
-                isEstimatingCalories = false
-
-                // Save calories to the workout for history display
-                saveCaloriesToWorkout(finalCalories, using: workoutManager)
-            }
-        }
+        // Save calories to the workout for history display
+        saveCaloriesToWorkout(calories, using: dependencies.workoutDataManager)
     }
 
     private func saveCaloriesToWorkout(_ calories: Int, using workoutManager: WorkoutDataManaging) {
@@ -133,44 +108,12 @@ struct WorkoutCompletionSummaryView: View {
     }
 
     private func generateAISummary() async {
-        guard dependencies.appSettings.showAIWorkoutSummary else { return }
+        isGeneratingAISummary = true
 
-        await MainActor.run {
-            isGeneratingAISummary = true
-        }
+        let summary = await dependencies.workoutAI.summary(of: workout, personalRecords: workoutPRs)
 
-        let aiProvider = dependencies.aiProviderManager.currentProvider
-        let workoutManager = dependencies.workoutDataManager
-
-        do {
-            // Get recent workouts for context (excluding current workout)
-            let allWorkouts: [Workout] = workoutManager.getWorkoutHistory()
-            let completedWorkouts = allWorkouts.filter { (w: Workout) -> Bool in
-                w.id != workout.id && w.completedAt != nil
-            }
-            let sortedWorkouts = completedWorkouts.sorted { (w1: Workout, w2: Workout) -> Bool in
-                let date1 = w1.completedAt ?? Date.distantPast
-                let date2 = w2.completedAt ?? Date.distantPast
-                return date1 > date2
-            }
-            let recentWorkouts: [Workout] = Array(sortedWorkouts.prefix(3))
-
-            let summary = try await aiProvider.generateWorkoutSummary(
-                workout: workout,
-                recentWorkouts: recentWorkouts,
-                personalRecords: workoutPRs
-            )
-
-            await MainActor.run {
-                aiSummary = summary
-                isGeneratingAISummary = false
-            }
-        } catch {
-            AppLogger.ai.error("Failed to generate AI summary", error: error)
-            await MainActor.run {
-                isGeneratingAISummary = false
-            }
-        }
+        aiSummary = summary
+        isGeneratingAISummary = false
     }
 
     private func exportToHealth() {

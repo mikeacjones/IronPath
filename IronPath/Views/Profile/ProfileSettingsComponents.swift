@@ -26,7 +26,7 @@ struct AIProviderSection: View {
 
     private var providerStatus: some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(providerManager.currentProvider.displayName)
+            Text(providerManager.selectedProviderType.shortName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if providerManager.isConfigured {
@@ -50,7 +50,7 @@ struct AIProviderSection: View {
 
     private var footerText: String {
         if providerManager.isConfigured {
-            return "Using \(providerManager.currentProvider.displayName) for workout generation."
+            return "Using \(providerManager.selectedProviderType.shortName) for workout generation."
         } else {
             return "Configure an AI provider to generate personalized workouts."
         }

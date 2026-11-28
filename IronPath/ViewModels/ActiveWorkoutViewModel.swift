@@ -162,9 +162,11 @@ final class ActiveWorkoutViewModel {
         // Save to history
         workoutDataManager.saveWorkout(completedWorkout)
 
-        // Clear persisted active state immediately. The summary sheet may stay open,
-        // but the workout is already committed to history at this point.
-        _ = activeWorkoutManager.completeWorkout()
+        // The workout is committed to history, so a relaunch must not restore it as
+        // active. Only the saved copy goes: clearing the in-memory workout here would
+        // dismiss the active-workout screen and the summary sheet with it.
+        // WorkoutView completes it when the summary is dismissed (onComplete).
+        activeWorkoutManager.clearPersistedWorkout()
 
         // Show the summary sheet
         showCompletionSummary = true

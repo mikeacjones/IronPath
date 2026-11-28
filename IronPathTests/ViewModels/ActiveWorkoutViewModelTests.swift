@@ -147,12 +147,27 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
     }
 
-    func testFinishWorkout_ClearsActiveWorkoutStateImmediately() {
+    func testFinishWorkout_ClearsPersistedStateButKeepsTheWorkoutOnScreen() {
         mockActiveWorkoutManager.startWorkout(sut.workout)
 
         sut.finishWorkout()
 
-        XCTAssertNil(mockActiveWorkoutManager.activeWorkout)
+        // Found in the simulator: clearing the in-memory workout dismissed the
+        // active-workout cover, so the completion summary never appeared.
+        XCTAssertTrue(mockActiveWorkoutManager.persistedWorkoutCleared)
+        XCTAssertNotNil(mockActiveWorkoutManager.activeWorkout)
+        XCTAssertTrue(sut.showCompletionSummary)
+    }
+
+    func testDismissCompletionSummary_CallsOnCompleteWithTheFinishedWorkout() {
+        var completed: Workout?
+        sut.onComplete = { completed = $0 }
+        sut.finishWorkout()
+
+        sut.dismissCompletionSummary()
+
+        XCTAssertNotNil(completed?.completedAt)
+        XCTAssertFalse(sut.showCompletionSummary)
     }
 
     // MARK: - Cancel Workout Tests

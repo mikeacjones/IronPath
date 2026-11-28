@@ -13,6 +13,10 @@ final class ActiveWorkoutManager {
     private let decoder = JSONDecoder()
 
     private var saveTask: Task<Void, Never>?
+
+    /// Set once a finished workout has been committed to history: its in-memory copy
+    /// stays for the summary screen, but nothing is written back to storage.
+    private var persistenceSuspended = false
     private let saveDebounceInterval: Duration = .milliseconds(100)
 
     var activeWorkout: Workout? {
@@ -54,7 +58,7 @@ final class ActiveWorkoutManager {
 
     /// Save the active workout to UserDefaults
     private func saveActiveWorkout() {
-        if let workout = activeWorkout,
+        if !persistenceSuspended, let workout = activeWorkout,
            let data = try? encoder.encode(workout) {
             UserDefaults.standard.set(data, forKey: workoutKey)
         } else {
@@ -85,6 +89,7 @@ final class ActiveWorkoutManager {
         var startedWorkout = workout
         let now = Date()
         startedWorkout.startedAt = now
+        persistenceSuspended = false
         workoutStartTime = now
         activeWorkout = startedWorkout
     }
@@ -92,6 +97,12 @@ final class ActiveWorkoutManager {
     /// Update the current workout state (e.g., after completing a set)
     func updateWorkout(_ workout: Workout) {
         activeWorkout = workout
+    }
+
+    func clearPersistedWorkout() {
+        persistenceSuspended = true
+        forceSave()
+        UserDefaults.standard.removeObject(forKey: startTimeKey)
     }
 
     /// Complete the workout and clear the active state

@@ -195,7 +195,20 @@ struct AISummarySection: View {
     let aiSummary: String?
     let isGeneratingAISummary: Bool
 
+    /// The summary text, or nil when there is nothing to show (off, failed, or blank).
+    private var text: String? {
+        guard let summary = aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !summary.isEmpty else { return nil }
+        return summary
+    }
+
     var body: some View {
+        if isGeneratingAISummary || text != nil {
+            section
+        }
+    }
+
+    private var section: some View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "text.bubble")
@@ -217,7 +230,7 @@ struct AISummarySection: View {
                 .background(Color(.secondarySystemBackground))
                 .cornerRadius(12)
                 .padding(.horizontal)
-            } else if let summary = aiSummary {
+            } else if let summary = text {
                 Text(summary)
                     .font(.body)
                     .foregroundStyle(.primary)

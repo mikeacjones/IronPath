@@ -29,6 +29,16 @@ class AgentToolExecutor {
     }
 
     private func resolveExercise(named name: String) -> Exercise {
+        Self.resolveExercise(named: name)
+    }
+
+    /// The database or custom exercise the model meant by `name`, or a new exercise with that name.
+    static func resolveExercise(
+        named name: String,
+        primaryMuscleGroups: Set<MuscleGroup> = [],
+        equipment: Equipment = .bodyweightOnly
+    ) -> Exercise {
+        let knownExercises = ExerciseDatabase.shared.exercises + CustomExerciseStore.shared.exercises
         let normalizedName = name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let exactMatch = knownExercises.first(where: {
@@ -45,10 +55,10 @@ class AgentToolExecutor {
             return fuzzyMatch
         }
 
-        return AIProviderHelpers.findOrCreateExercise(
+        return Exercise(
             name: name,
-            primaryMuscleGroups: [],
-            equipment: .bodyweightOnly
+            primaryMuscleGroups: primaryMuscleGroups,
+            equipment: equipment
         )
     }
 
