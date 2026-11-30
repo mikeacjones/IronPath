@@ -44,9 +44,9 @@ struct ImportWizardView: View {
                     .tag(4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-
-                // Navigation buttons
-                navigationButtons
+                .safeAreaBar(edge: .bottom) {
+                    navigationButtons
+                }
             }
             .navigationTitle("Import Workouts")
             .navigationBarTitleDisplayMode(.inline)
@@ -73,7 +73,7 @@ struct ImportWizardView: View {
             HStack(spacing: 4) {
                 ForEach(0..<totalSteps, id: \.self) { step in
                     Capsule()
-                        .fill(step <= session.currentStep ? Color.blue : Color(.systemGray4))
+                        .fill(step <= session.currentStep ? Color.blue : Color.chipFill)
                         .frame(height: 4)
                 }
             }
@@ -86,7 +86,6 @@ struct ImportWizardView: View {
                 .foregroundStyle(.secondary)
                 .padding(.bottom, 8)
         }
-        .background(Color(.systemBackground))
     }
 
     private var stepLabel: String {
@@ -114,7 +113,8 @@ struct ImportWizardView: View {
                     Label("Back", systemImage: "chevron.left")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .controlSize(.large)
             }
 
             // Next/Import button
@@ -127,12 +127,13 @@ struct ImportWizardView: View {
                     Label(nextButtonLabel, systemImage: nextButtonIcon)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
                 .disabled(!canProceed)
             }
         }
-        .padding()
-        .background(Color(.systemBackground))
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 
     private var nextButtonLabel: String {

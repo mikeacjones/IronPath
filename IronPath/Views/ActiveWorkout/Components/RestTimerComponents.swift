@@ -112,20 +112,26 @@ struct RestTimerView: View {
                 onRestTimeChanged?(newDuration)
             } label: {
                 Text("+30s")
+                    .lineLimit(1)
+                    .fixedSize()
                     .font(.caption)
                     .fontWeight(.medium)
             }
             .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
 
             Button {
                 onSkip()
             } label: {
                 Text("Skip")
+                    .lineLimit(1)
+                    .fixedSize()
                     .font(.caption)
                     .fontWeight(.medium)
             }
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
         }
     }
@@ -151,9 +157,9 @@ struct GroupRestTimerView: View {
         }
         .padding()
         .background(groupColor.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(groupColor.opacity(0.3), lineWidth: 1)
         )
         .sheet(isPresented: $showingRestTimeEditor) {
@@ -229,10 +235,13 @@ struct GroupRestTimerView: View {
                 timerManager.addTime(30)
             } label: {
                 Text("+30s")
+                    .lineLimit(1)
+                    .fixedSize()
                     .font(.caption)
                     .fontWeight(.medium)
             }
             .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
 
             Button {
@@ -242,6 +251,7 @@ struct GroupRestTimerView: View {
                     .font(.caption)
             }
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(groupColor)
             .controlSize(.small)
         }

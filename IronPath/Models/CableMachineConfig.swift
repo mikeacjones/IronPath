@@ -109,6 +109,35 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         return unit == .kilograms ? defaultConfigKg : defaultConfig
     }
 
+    /// Return a copy with all stored weight values converted to another unit.
+    func converted(from sourceUnit: WeightUnit, to targetUnit: WeightUnit) -> CableMachineConfig {
+        guard sourceUnit != targetUnit else { return self }
+
+        var converted = self
+        converted.plateTiers = plateTiers.map { tier in
+            var convertedTier = tier
+            convertedTier.plateWeight = Self.roundEquipmentWeight(
+                WeightUnit.convert(tier.plateWeight, from: sourceUnit, to: targetUnit),
+                unit: targetUnit
+            )
+            return convertedTier
+        }
+        converted.freeWeights = freeWeights.map { freeWeight in
+            var convertedFreeWeight = freeWeight
+            convertedFreeWeight.weight = Self.roundEquipmentWeight(
+                WeightUnit.convert(freeWeight.weight, from: sourceUnit, to: targetUnit),
+                unit: targetUnit
+            )
+            return convertedFreeWeight
+        }
+        return converted
+    }
+
+    private static func roundEquipmentWeight(_ weight: Double, unit: WeightUnit) -> Double {
+        let increment = unit == .kilograms ? 1.25 : 2.5
+        return (weight / increment).rounded() * increment
+    }
+
     /// Example: Lat pulldown with 6x9lb then 12.5lb plates
     static var latPulldownExample: CableMachineConfig {
         CableMachineConfig(
@@ -120,13 +149,11 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         )
     }
 
-    /// Human-readable description of the weight stack. `formatWeight` writes each number
-    /// without its unit: screens pass the locale's style, text sent to a language model
-    /// passes `EquipmentLoad.promptText`.
-    func stackDescription(unit: WeightUnit, formatWeight: (Double) -> String) -> String {
-        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight)) \(unit.abbreviation)" }.joined(separator: " + ")
+    /// Human-readable description of the weight stack
+    func stackDescription(unit: WeightUnit) -> String {
+        var desc = plateTiers.map { "\($0.plateCount)×\(formatWeight($0.plateWeight))\(unit.abbreviation)" }.joined(separator: " + ")
         if !freeWeights.isEmpty {
-            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight)) \(unit.abbreviation)" }.joined(separator: ", ")
+            let freeWeightStr = freeWeights.map { "\($0.count)×\(formatWeight($0.weight))\(unit.abbreviation)" }.joined(separator: ", ")
             desc += " + free: \(freeWeightStr)"
         }
         return desc
@@ -166,6 +193,26 @@ struct CableMachineConfig: Codable, Identifiable, Equatable {
         }
 
         return nil
+    }
+
+    /// Get the pin location (plate number) for a given weight
+    /// Returns nil if the weight is not achievable
+    func pinLocation(for weight: Double) -> Int? {
+        // First check if it's an exact stack weight
+        if let pin = pinLocationForStackWeight(weight) {
+            return pin
+        }
+
+        // Check if it's achievable with free weights
+        if let breakdown = weightBreakdown(for: weight) {
+            return breakdown.pin
+        }
+
+        return nil
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: .pounds, includeUnit: false)
     }
 
     // MARK: - Migration from old format

@@ -8,12 +8,13 @@ private func profile(
     unit: WeightUnit = .pounds,
     kettlebells: [Double]? = nil
 ) -> GymProfile {
-    var profile = GymProfile.blank(
-        name: "KB Gym", icon: "dumbbell.fill", unit: unit,
-        equipment: [.kettlebells], machines: []
+    GymProfile(
+        name: "KB Gym",
+        availableEquipment: [.kettlebells],
+        preferredWeightUnit: unit,
+        defaultCableConfig: .defaultConfigForUnit(unit),
+        availableKettlebells: kettlebells
     )
-    profile.availableKettlebells = kettlebells
-    return profile
 }
 
 private func load(_ profile: GymProfile, unit: WeightUnit? = nil) -> EquipmentLoad {
@@ -81,16 +82,6 @@ struct KettlebellEquipmentLoadTests {
         let station = load(profile(unit: .kilograms, kettlebells: [20]), unit: .pounds).on(.kettlebells)
         #expect(abs(station.nearest(to: 100) - 44.09) < 0.01)
     }
-
-    @Test func promptSummaryListsTheConfiguredKettlebells() {
-        let summary = load(profile(kettlebells: [9, 18])).promptEquipmentSummary()
-        #expect(summary.contains("Kettlebells: 9, 18"))
-    }
-
-    @Test func promptSummaryListsTheStandardSetWhenNotConfigured() {
-        let summary = load(profile()).promptEquipmentSummary()
-        #expect(summary.contains("Kettlebells: 5, 10, 15"))
-    }
 }
 
 // MARK: - Unit conversion
@@ -98,48 +89,63 @@ struct KettlebellEquipmentLoadTests {
 struct KettlebellConversionTests {
     @Test func standardSetMapsToTheTargetUnitsStandardSet() {
         var gym = profile(unit: .pounds, kettlebells: GymProfile.standardKettlebells(for: .pounds))
-        EquipmentLoad.convertEquipment(in: &gym, to: .kilograms)
+        gym.convertEquipmentWeights(from: gym.preferredWeightUnit, to: .kilograms)
+        gym.preferredWeightUnit = .kilograms
         #expect(gym.availableKettlebells == GymProfile.standardKettlebells(for: .kilograms))
 
-        EquipmentLoad.convertEquipment(in: &gym, to: .pounds)
+        gym.convertEquipmentWeights(from: gym.preferredWeightUnit, to: .pounds)
+        gym.preferredWeightUnit = .pounds
         #expect(gym.availableKettlebells == GymProfile.standardKettlebells(for: .pounds))
     }
 
     @Test func customListIsConvertedAndRounded() {
         var gym = profile(unit: .kilograms, kettlebells: [10, 20])
-        EquipmentLoad.convertEquipment(in: &gym, to: .pounds)
+        gym.convertEquipmentWeights(from: gym.preferredWeightUnit, to: .pounds)
+        gym.preferredWeightUnit = .pounds
         // 22.05 and 44.09 lbs round to the nearest 2.5.
         #expect(gym.availableKettlebells == [22.5, 45])
     }
 
     @Test func convertedListDropsDuplicatesAndStaysSorted() {
         var gym = profile(unit: .pounds, kettlebells: [26, 25, 100])
-        EquipmentLoad.convertEquipment(in: &gym, to: .kilograms)
+        gym.convertEquipmentWeights(from: gym.preferredWeightUnit, to: .kilograms)
+        gym.preferredWeightUnit = .kilograms
         #expect(gym.availableKettlebells == [11.25, 45])
     }
 
     @Test func notConfiguredStaysNotConfigured() {
         var gym = profile()
-        EquipmentLoad.convertEquipment(in: &gym, to: .kilograms)
+        gym.convertEquipmentWeights(from: gym.preferredWeightUnit, to: .kilograms)
+        gym.preferredWeightUnit = .kilograms
         #expect(gym.availableKettlebells == nil)
     }
 }
 
-// MARK: - GymProfiles saving
+// MARK: - Saving through GymSettings
 
 @MainActor
 struct KettlebellSavingTests {
-    @Test func editingKettlebellsSavesOnce() throws {
-        let storage = InMemoryGymProfileStorage()
-        let gym = GymProfiles(storage: storage)
+    @Test func editingKettlebellsReachesTheStoredProfile() throws {
+        let store = TestStores.makeStore()
+        let defaults = TestStores.makeDefaults()
+        let manager = GymProfileManager(store: store, defaults: defaults)
+        let settings = GymSettings(profileManager: manager)
 
-        gym.active.availableKettlebells = [8, 16]
-        #expect(storage.profileSaveCount == 1)
-        gym.active.availableKettlebells = [8, 16]
-        #expect(storage.profileSaveCount == 1)
+        settings.availableKettlebells = [8, 16]
+        manager.flushPendingSaves()
 
-        let stored = try JSONDecoder().decode([GymProfile].self, from: #require(storage.stored.profiles))
-        #expect(stored[0].availableKettlebells == [8, 16])
+        let reloaded = GymProfileManager(store: store, defaults: defaults)
+        #expect(reloaded.activeProfile?.availableKettlebells == [8, 16])
+    }
+
+    @Test func plansRoundKettlebellLoadsToTheList() {
+        let manager = GymProfileManager(store: TestStores.makeStore(), defaults: TestStores.makeDefaults())
+        let settings = GymSettings(profileManager: manager)
+        settings.availableKettlebells = [18, 26, 35]
+
+        #expect(settings.roundToValidWeight(30, for: .kettlebells, exerciseName: nil) == 26)
+        #expect(settings.nextWeightUp(from: 26, for: .kettlebells, exerciseName: nil) == 35)
+        #expect(settings.weightAtOrBelow(34, for: .kettlebells, exerciseName: nil) == 26)
     }
 }
 

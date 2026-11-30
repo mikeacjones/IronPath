@@ -13,7 +13,7 @@ struct WelcomeStep: View {
                 .font(.largeTitle)
                 .fontWeight(.bold)
 
-            Text("AI-powered personalized workouts tailored to your goals, equipment, and fitness level")
+            Text("Science-based training plans built around your goals, equipment, and experience")
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -100,8 +100,8 @@ struct FitnessLevelStep: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(fitnessLevel == level ? Color.blue.opacity(0.2) : Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(fitnessLevel == level ? Color.blue.opacity(0.2) : Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                 }
@@ -146,8 +146,8 @@ struct GoalsStep: View {
                             }
                         }
                         .padding()
-                        .background(selectedGoals.contains(goal) ? Color.blue.opacity(0.2) : Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(selectedGoals.contains(goal) ? Color.blue.opacity(0.2) : Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                 }
@@ -193,9 +193,9 @@ struct ScheduleStep: View {
                             .font(.title3)
                             .fontWeight(.semibold)
                             .frame(width: 50, height: 50)
-                            .background(workoutsPerWeek == count ? Color.blue : Color(.systemGray6))
+                            .background(workoutsPerWeek == count ? Color.blue : Color.cardFill)
                             .foregroundStyle(workoutsPerWeek == count ? .white : .primary)
-                            .cornerRadius(10)
+                            .clipShape(.rect(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                 }
@@ -214,8 +214,13 @@ struct ScheduleStep: View {
                         workoutDuration = duration
                     } label: {
                         HStack {
-                            Text("\(duration) minutes")
-                                .font(.headline)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(duration) minutes")
+                                    .font(.headline)
+                                Text("About \(MesocyclePlanner.setBudget(minutes: duration)) working sets")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
                             if workoutDuration == duration {
                                 Image(systemName: "checkmark.circle.fill")
@@ -223,8 +228,8 @@ struct ScheduleStep: View {
                             }
                         }
                         .padding()
-                        .background(workoutDuration == duration ? Color.blue.opacity(0.2) : Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(workoutDuration == duration ? Color.blue.opacity(0.2) : Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                 }

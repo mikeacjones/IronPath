@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Active Workout ViewModel
 
 /// ViewModel for managing an active workout session
-/// Handles workout lifecycle, timing, completion, and the superset sheet swap
+/// Handles workout lifecycle, timing, completion, and superset navigation
 @Observable
 @MainActor
 final class ActiveWorkoutViewModel {
@@ -28,6 +28,7 @@ final class ActiveWorkoutViewModel {
 
     /// The completed workout to display in summary
     var completedWorkoutForSummary: Workout?
+    var unloggedWorkForSummary: UnloggedWork = .none
 
     /// Whether we're in the process of finishing (prevents double-tap)
     var isFinishing: Bool = false
@@ -60,7 +61,7 @@ final class ActiveWorkoutViewModel {
     // MARK: - Dependencies
 
     private let activeWorkoutManager: ActiveWorkoutManaging
-    private let history: WorkoutHistory
+    private let workoutDataManager: WorkoutDataManaging
     private let restTimerManager: RestTimerManaging
     private let userProfile: UserProfile?
 
@@ -78,13 +79,13 @@ final class ActiveWorkoutViewModel {
         workout: Workout,
         userProfile: UserProfile?,
         activeWorkoutManager: ActiveWorkoutManaging? = nil,
-        history: WorkoutHistory,
+        workoutDataManager: WorkoutDataManaging? = nil,
         restTimerManager: RestTimerManaging? = nil
     ) {
         self.workout = workout
         self.userProfile = userProfile
         self.activeWorkoutManager = activeWorkoutManager ?? ActiveWorkoutManager.shared
-        self.history = history
+        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
         self.restTimerManager = restTimerManager ?? RestTimerManager.shared
 
         // Use persisted start time from manager, falling back to workout's startedAt or current time
@@ -126,31 +127,17 @@ final class ActiveWorkoutViewModel {
         updateExercise(updatedExercise, dismissSheet: !isStaleUpdate)
     }
 
-    /// Store an exercise just changed by Set Logging, carry out its follow-ups and move to the next
-    /// exercise in the superset when they say so
-    func carryOut(_ followUps: [SetLogging.FollowUp], after exercise: WorkoutExercise) {
-        // The new state is stored before any move so the sheet swap reads it
-        updateExercise(exercise, dismissSheet: false)
-
-        switch SetLogging.carryOut(followUps, rest: restTimerManager) {
-        case .next(let id)?:
-            showExercise(id)
-        case .finished?:
-            selectedExercise = nil
-        case nil:
-            break
+    /// Update exercise and navigate to next in group (for superset navigation)
+    func updateExerciseAndNavigateToNext(_ updatedExercise: WorkoutExercise) {
+        // First update the workout with the new exercise state
+        if let index = workout.exercises.firstIndex(where: { $0.id == updatedExercise.id }) {
+            workout.exercises[index] = updatedExercise
         }
-    }
+        persistWorkoutState()
 
-    /// The "Next" button in a superset: store the exercise, then swap the sheet to the next
-    /// exercise in the group that still has sets to do. No timers change.
-    func moveToNextInGroup(after exercise: WorkoutExercise) {
-        updateExercise(exercise, dismissSheet: false)
-        if let next = workout.nextInGroup(after: exercise.id) {
-            showExercise(next.exercise.id)
-        } else {
-            selectedExercise = nil
-        }
+        // Now use the UPDATED workout to find the next exercise
+        // The updatedExercise has the newly completed set
+        navigateToNextInSuperset(from: updatedExercise)
     }
 
     // MARK: - Workout Completion
@@ -166,7 +153,8 @@ final class ActiveWorkoutViewModel {
         // Clear user's group rest preference so next workout starts fresh
         restTimerManager.clearGroupRestPreference()
 
-        var completedWorkout = workout
+        unloggedWorkForSummary = workout.unloggedWork
+        var completedWorkout = workout.trimmedToLoggedWork()
         completedWorkout.completedAt = Date()
 
         // Set the workout for summary BEFORE saving and showing sheet
@@ -174,13 +162,11 @@ final class ActiveWorkoutViewModel {
         completedWorkoutForSummary = completedWorkout
 
         // Save to history
-        history.save(completedWorkout)
+        workoutDataManager.saveWorkout(completedWorkout)
 
-        // The workout is committed to history, so a relaunch must not restore it as
-        // active. Only the saved copy goes: clearing the in-memory workout here would
-        // dismiss the active-workout screen and the summary sheet with it.
-        // WorkoutView completes it when the summary is dismissed (onComplete).
-        activeWorkoutManager.clearPersistedWorkout()
+        // Clear persisted active state immediately. The summary sheet may stay open,
+        // but the workout is already committed to history at this point.
+        _ = activeWorkoutManager.completeWorkout()
 
         // Show the summary sheet
         showCompletionSummary = true
@@ -229,20 +215,80 @@ final class ActiveWorkoutViewModel {
     /// Get the next exercise in the group that still has incomplete sets (for superset navigation)
     /// Returns nil if all exercises in the superset are fully complete
     func getNextExerciseInGroup(for exercise: WorkoutExercise) -> WorkoutExercise? {
-        workout.nextInGroup(after: exercise.id)?.exercise
+        return findNextExerciseWithIncompleteSets(for: exercise)?.exercise
     }
 
-    /// Swap the exercise sheet to another exercise
-    private func showExercise(_ id: WorkoutExercise.ID) {
+    /// Find the next exercise in the group that has incomplete sets
+    /// Returns the exercise, its position, and whether navigation wraps around (completing a round)
+    private func findNextExerciseWithIncompleteSets(for exercise: WorkoutExercise) -> (exercise: WorkoutExercise, position: Int, wrapsAround: Bool)? {
+        guard let group = workout.group(for: exercise.id),
+              let currentPosition = group.position(of: exercise.id) else {
+            return nil
+        }
+
+        let exerciseCount = group.exerciseCount
+
+        // Try each position in order, starting from the next one and wrapping around
+        for offset in 1..<exerciseCount {
+            let candidatePosition = (currentPosition + offset) % exerciseCount
+
+            guard candidatePosition < group.exerciseIds.count else { continue }
+            let candidateExerciseId = group.exerciseIds[candidatePosition]
+
+            // Get the exercise and check if it has incomplete sets
+            if let candidateExercise = workout.exercises.first(where: { $0.id == candidateExerciseId }) {
+                let hasIncompleteSets = candidateExercise.sets.contains { !$0.isCompleted }
+                if hasIncompleteSets {
+                    // Check if we wrapped around (candidate position is <= current position)
+                    let wrapsAround = candidatePosition <= currentPosition
+                    return (candidateExercise, candidatePosition, wrapsAround)
+                }
+            }
+        }
+
+        // All other exercises in the superset are complete
+        return nil
+    }
+
+    /// Navigate to next exercise in superset, handling rest timer if completing a round
+    /// The exercise parameter should have the most recent state (with newly completed set)
+    private func navigateToNextInSuperset(from exercise: WorkoutExercise) {
+        guard let group = workout.group(for: exercise.id) else {
+            return
+        }
+
+        // Find the next exercise with incomplete sets using the updated workout
+        guard let nextInfo = findNextExerciseWithIncompleteSets(for: exercise) else {
+            // All exercises complete - just dismiss
+            selectedExercise = nil
+            return
+        }
+
+        // If wrapping around, we've completed a round - start rest timer
+        if nextInfo.wrapsAround {
+            // Count completed sets in current exercise to determine round number
+            let completedSets = exercise.sets.filter { $0.isCompleted }.count
+            let completedRound = completedSets
+
+            restTimerManager.startGroupTimer(
+                duration: group.restAfterGroup,
+                groupType: group.groupType,
+                exerciseNames: [nextInfo.exercise.exercise.name, exercise.exercise.name],
+                completedRound: completedRound
+            )
+        }
+
+        // Navigate to the next exercise
         // Set flag to prevent onDisappear from calling onUpdate (which would dismiss)
         isNavigatingBetweenExercises = true
+        let nextExerciseId = nextInfo.exercise.id
         selectedExercise = nil
 
         let task = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self else { return }
             // Get fresh exercise from workout at navigation time
-            self.selectedExercise = self.workout.exercises.first { $0.id == id }
+            self.selectedExercise = self.workout.exercises.first { $0.id == nextExerciseId }
             // Reset flag after navigation is complete
             self.isNavigatingBetweenExercises = false
         }

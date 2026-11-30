@@ -5,7 +5,6 @@ import SwiftUI
 struct OnboardingView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
-    @Environment(GymProfiles.self) private var gymProfiles
     @FocusState private var isTextFieldFocused: Bool
     @State private var currentStep = 0
     @State private var name = ""
@@ -75,8 +74,9 @@ struct OnboardingView: View {
                 .onChange(of: currentStep) { _, _ in
                     isTextFieldFocused = false
                 }
-
-                navigationButtons
+                .safeAreaBar(edge: .bottom) {
+                    navigationButtons
+                }
             }
             .navigationTitle("Welcome to IronPath")
             .sheet(isPresented: $showingMachineSelection) {
@@ -97,7 +97,8 @@ struct OnboardingView: View {
                         currentStep -= 1
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .controlSize(.large)
             }
 
             Spacer()
@@ -111,10 +112,12 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
             .disabled(!canProceed)
         }
-        .padding()
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 
     private var canProceed: Bool {
@@ -153,13 +156,16 @@ struct OnboardingView: View {
                 advancedTechniqueSettings: advancedSettings
             )
         )
-        appState.completeOnboarding(profile: profile)
+        if var gymProfile = dependencies.gymProfileManager.activeProfile {
+            gymProfile.name = gymName
+            gymProfile.availableEquipment = selectedEquipment
+            gymProfile.availableMachines = selectedMachines
+            dependencies.gymProfileManager.updateProfile(gymProfile)
+        }
 
-        var gymProfile = gymProfiles.active
-        gymProfile.name = gymName
-        gymProfile.availableEquipment = selectedEquipment
-        gymProfile.availableMachines = selectedMachines
-        gymProfiles.active = gymProfile
+        // The plan reads equipment from the active gym, so the gym must be saved first.
+        dependencies.trainingPlanManager.createPlan(configuration: PlanConfiguration(profile: profile), profile: profile)
+        appState.completeOnboarding(profile: profile)
     }
 }
 
@@ -167,5 +173,4 @@ struct OnboardingView: View {
     OnboardingView()
         .environment(AppState())
         .environment(DependencyContainer.shared)
-        .environment(DependencyContainer.shared.gymProfiles)
 }

@@ -97,12 +97,12 @@ struct ExerciseMappingRow: View {
                 Text("Change")
                     .font(.caption)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.small)
         }
         .padding()
         .background(Color.green.opacity(0.1))
-        .cornerRadius(8)
+        .clipShape(.rect(cornerRadius: 12))
     }
 
     // MARK: - Suggestions
@@ -135,8 +135,8 @@ struct ExerciseMappingRow: View {
                             .foregroundStyle(.blue)
                     }
                     .padding()
-                    .background(Color(.systemGray6))
-                    .cornerRadius(8)
+                    .background(Color.cardFill)
+                    .clipShape(.rect(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
             }
@@ -149,7 +149,7 @@ struct ExerciseMappingRow: View {
                     Label("Browse All Exercises", systemImage: "magnifyingglass")
                         .font(.caption)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
 
                 Button {
@@ -158,7 +158,7 @@ struct ExerciseMappingRow: View {
                     Label("Create Custom Exercise", systemImage: "plus.circle")
                         .font(.caption)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.small)
             }
         }
@@ -176,7 +176,7 @@ struct ExerciseMappingRow: View {
                 } label: {
                     Label("Browse Exercises", systemImage: "magnifyingglass")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
 
                 Button {
@@ -184,13 +184,13 @@ struct ExerciseMappingRow: View {
                 } label: {
                     Label("Create Custom", systemImage: "plus.circle")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.small)
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 12))
     }
 
     // MARK: - Helper Views
@@ -203,7 +203,7 @@ struct ExerciseMappingRow: View {
             .padding(.vertical, 2)
             .background(color.opacity(0.2))
             .foregroundStyle(color)
-            .cornerRadius(4)
+            .clipShape(.rect(cornerRadius: 6))
     }
 
     private func matchTypeInfo(_ type: ExerciseMatch.MatchType) -> (String, Color) {
@@ -438,10 +438,13 @@ private struct CustomExerciseCreatorSheet: View {
             isCustom: true
         )
 
-        // Save to custom exercise store
-        CustomExerciseStore.shared.addExerciseUnchecked(exercise)
+        let store = CustomExerciseStore.shared
+        let saved = store.addExercises([exercise]).added.first
+            ?? store.exercises.first { $0.lookupKey == exercise.lookupKey }
+            ?? ExerciseDatabase.shared.exercise(named: exercise.name)
+            ?? exercise
 
-        onSave(exercise)
+        onSave(saved)
         dismiss()
     }
 }

@@ -80,17 +80,7 @@ struct GymProfileEditorView: View {
         profile != nil
     }
 
-    /// Weights on this screen are in the unit being picked, not the active workout's
-    private var load: EquipmentLoad {
-        EquipmentLoad(profile: profile ?? .defaultProfile, unit: preferredWeightUnit)
-    }
-
     var body: some View {
-        editor
-            .equipmentLoad(editing: profile, unit: preferredWeightUnit)
-    }
-
-    private var editor: some View {
         NavigationStack {
             Form {
                 Section("Profile Info") {
@@ -105,9 +95,9 @@ struct GymProfileEditorView: View {
                                     .font(.title2)
                                     .frame(width: 44, height: 44)
                                     .background(selectedIcon == icon ? Color.blue.opacity(0.2) : Color.clear)
-                                    .cornerRadius(8)
+                                    .clipShape(.rect(cornerRadius: 12))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 8)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .stroke(selectedIcon == icon ? Color.blue : Color.clear, lineWidth: 2)
                                     )
                             }
@@ -163,12 +153,7 @@ struct GymProfileEditorView: View {
                 }
 
                 Section("Quick Settings") {
-                    Stepper(
-                        "Max Dumbbell: \(load.text(dumbbellMaxWeight))",
-                        value: $dumbbellMaxWeight,
-                        in: GymProfile.dumbbellMaxWeightRange(for: preferredWeightUnit),
-                        step: GymProfile.dumbbellMaxWeightStep(for: preferredWeightUnit)
-                    )
+                    Stepper("Max Dumbbell: \(formatWeight(dumbbellMaxWeight)) \(preferredWeightUnit.abbreviation)", value: $dumbbellMaxWeight, in: 10...200, step: 10)
                 }
 
                 if isEditing && onDelete != nil {
@@ -205,11 +190,7 @@ struct GymProfileEditorView: View {
                 }
             }
             .onChange(of: preferredWeightUnit) { oldUnit, newUnit in
-                var scratch = GymProfile.defaultProfile
-                scratch.preferredWeightUnit = oldUnit
-                scratch.dumbbellMaxWeight = dumbbellMaxWeight
-                EquipmentLoad.convertEquipment(in: &scratch, to: newUnit)
-                dumbbellMaxWeight = scratch.dumbbellMaxWeight
+                dumbbellMaxWeight = GymProfile.convertEquipmentWeight(dumbbellMaxWeight, from: oldUnit, to: newUnit)
             }
             .sheet(isPresented: $showingMachineSelection) {
                 // Use reusable machine selection (includes custom machines for gym profiles)
@@ -232,16 +213,22 @@ struct GymProfileEditorView: View {
 
     private func saveProfile() {
         let originalUnit = profile?.preferredWeightUnit ?? preferredWeightUnit
-        var updatedProfile = profile ?? .blank(
+        var updatedProfile = profile ?? GymProfile(
             name: name,
             icon: selectedIcon,
-            unit: preferredWeightUnit,
-            equipment: selectedEquipment,
-            machines: selectedMachines
+            availableEquipment: selectedEquipment,
+            preferredWeightUnit: preferredWeightUnit,
+            availableMachines: selectedMachines,
+            defaultCableConfig: .defaultConfigForUnit(preferredWeightUnit),
+            dumbbellIncrement: GymProfile.defaultDumbbellIncrement(for: preferredWeightUnit),
+            dumbbellMinWeight: GymProfile.defaultDumbbellMinWeight(for: preferredWeightUnit),
+            dumbbellMaxWeight: GymProfile.defaultDumbbellMaxWeight(for: preferredWeightUnit),
+            defaultAvailablePlates: GymSettings.standardPlatesForUnit(preferredWeightUnit),
+            selectedBarWeight: GymProfile.defaultBarWeight(for: preferredWeightUnit)
         )
 
         if originalUnit != preferredWeightUnit {
-            EquipmentLoad.convertEquipment(in: &updatedProfile, to: preferredWeightUnit)
+            updatedProfile.convertEquipmentWeights(from: originalUnit, to: preferredWeightUnit)
         }
 
         updatedProfile.name = name

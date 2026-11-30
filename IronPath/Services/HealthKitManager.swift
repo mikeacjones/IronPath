@@ -65,6 +65,11 @@ class HealthKitManager {
             throw HealthKitError.invalidWorkoutData
         }
 
+        // The authorization prompt reports success even when the user declines writing.
+        guard isAuthorizedToWrite() else {
+            throw HealthKitError.notAuthorized
+        }
+
         // Create the workout
         let workoutConfiguration = HKWorkoutConfiguration()
         workoutConfiguration.activityType = .traditionalStrengthTraining
@@ -94,7 +99,7 @@ class HealthKitManager {
             HKMetadataKeyWorkoutBrandName: "IronPath",
             "WorkoutName": workout.name,
             "TotalVolume": workout.totalVolume,
-            "ExerciseCount": workout.exercises.count
+            "ExerciseCount": workout.exercises.filter(\.hasCompletedWorkingSet).count
         ]
 
         if workout.isDeload {
@@ -111,42 +116,6 @@ class HealthKitManager {
             throw HealthKitError.failedToSave
         }
     }
-
-    /// Create a workout summary string for Claude to estimate calories
-    func createWorkoutSummaryForCalorieEstimation(workout: Workout, userProfile: UserProfile?) -> String {
-        let weightUnit = workout.weightUnit
-        let load = EquipmentLoad(profile: .defaultProfile, unit: weightUnit)
-
-        var summary = "Strength training workout summary:\n"
-        summary += "- Duration: \(Int((workout.duration ?? 0) / 60)) minutes\n"
-        summary += "- Total volume: \(load.promptText(workout.totalVolume)) \(weightUnit.abbreviation)\n"
-        summary += "- Number of exercises: \(workout.exercises.count)\n"
-
-        if workout.isDeload {
-            summary += "- Type: Deload/recovery workout (lighter weights)\n"
-        }
-
-        summary += "\nExercises performed:\n"
-
-        for exercise in workout.exercises {
-            let completedSets = exercise.sets.filter { $0.isCompleted }
-            let avgWeight = completedSets.compactMap { $0.weight }.reduce(0, +) / max(Double(completedSets.count), 1)
-            let totalReps = completedSets.compactMap { $0.actualReps }.reduce(0, +)
-
-            summary += "- \(exercise.exercise.name): \(completedSets.count) sets, \(totalReps) total reps"
-            if avgWeight > 0 {
-                summary += ", avg weight: \(load.promptText(avgWeight)) \(weightUnit.abbreviation)"
-            }
-            summary += "\n"
-        }
-
-        if let profile = userProfile {
-            summary += "\nUser info:\n"
-            summary += "- Fitness level: \(profile.fitnessLevel.rawValue)\n"
-        }
-
-        return summary
-    }
 }
 
 // MARK: - Errors
@@ -162,7 +131,7 @@ enum HealthKitError: LocalizedError {
         case .notAvailable:
             return "HealthKit is not available on this device"
         case .notAuthorized:
-            return "Not authorized to write to HealthKit"
+            return "IronPath isn't allowed to save workouts. Turn on Workouts in Settings > Health > Data Access & Devices > IronPath."
         case .invalidWorkoutData:
             return "Invalid workout data - missing start or end time"
         case .failedToSave:

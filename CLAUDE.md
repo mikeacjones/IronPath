@@ -60,21 +60,30 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
+Xcode project `IronPath.xcodeproj`, schemes `IronPath` (iPhone app, unit and UI tests) and `IronPathWatch`. Sources are in file-system-synchronised groups: a new file in a target's folder is picked up without editing the project.
 
 ```bash
-# Example:
-# npm install
-# npm test
+# Everything: unit tests (XCTest and Swift Testing) and UI tests. Keep parallel testing off.
+xcodebuild test -project IronPath.xcodeproj -scheme IronPath \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
+
+# Unit tests only, or one UI test class
+xcodebuild test ... -only-testing:IronPathTests
+xcodebuild test ... -only-testing:IronPathUITests/EquipmentLoadUITests
 ```
+
+UI tests launch with `-uiTesting`, which gives the app throwaway storage that starts empty on every launch; `-seedOnboarded` and `-seedHistory` start past onboarding. Use `XCUIApplication.launchSeeded()` and the other steps in `IronPathUITests/UITestHelpers.swift`. `GlassTourUITests` attaches a screenshot of every screen; export them with `xcrun xcresulttool export attachments`.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+SwiftUI app with `@Observable` view models. `IronPath/Training/` builds plans and workouts from fixed rules; there is no AI service. `IronPath/Persistence/` stores every value as its own SwiftData record synced through CloudKit (see `docs/adr/0002`). `IronPath/Models/EquipmentLoad/` answers which weights a gym can load, in the unit a screen shows. `Shared/` and `IronPathWatch/` hold the watch app. Each directory has a `CLAUDE.md` index of its files.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- Use the words in `GLOSSARY.md`.
+- A workout keeps the unit it was created in. Anything that compares a workout's weight with a Gym Profile's equipment goes through `EquipmentLoad`.
+- Style custom surfaces with `IronPath/Views/Components/SurfaceStyles.swift`: content cards on the shared fills, Liquid Glass only for controls that float over content.
+- A change to a screen is checked in the simulator, not only by building.
 
 ## Agent skills
 

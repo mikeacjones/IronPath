@@ -6,16 +6,15 @@ struct WorkoutHistoryDetailView: View {
     @State private var viewModel: HistoryDetailViewModel
     @Environment(\.dismiss) var dismiss
 
-    init(workout: Workout, history: WorkoutHistory) {
-        _viewModel = State(initialValue: HistoryDetailViewModel(workout: workout, history: history))
+    init(workout: Workout, onDelete: (() -> Void)? = nil, onUpdate: ((Workout) -> Void)? = nil) {
+        _viewModel = State(initialValue: HistoryDetailViewModel(
+            workout: workout,
+            onDelete: onDelete,
+            onUpdate: onUpdate
+        ))
     }
 
     var body: some View {
-        content
-            .equipmentLoad(showing: viewModel.workout)
-    }
-
-    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // Deload banner if applicable
@@ -24,7 +23,7 @@ struct WorkoutHistoryDetailView: View {
                 }
 
                 // Workout summary header
-                WorkoutSummaryHeader(workout: viewModel.workout)
+                WorkoutSummaryHeader(workout: viewModel.workout, unit: viewModel.workout.weightUnit)
 
                 // Exercises
                 VStack(alignment: .leading, spacing: 16) {
@@ -32,7 +31,7 @@ struct WorkoutHistoryDetailView: View {
                         .font(.headline)
 
                     ForEach(viewModel.workout.exercises) { exercise in
-                        WorkoutHistoryExerciseCard(exercise: exercise)
+                        WorkoutHistoryExerciseCard(exercise: exercise, unit: viewModel.workout.weightUnit)
                     }
                 }
             }
@@ -57,8 +56,8 @@ struct WorkoutHistoryDetailView: View {
             }
         }
         .sheet(isPresented: $viewModel.showingEditSheet) {
-            HistoricalWorkoutEditor(editing: viewModel.workout) { updatedWorkout in
-                viewModel.workoutEdited(updatedWorkout)
+            EditHistoricalWorkoutView(workout: viewModel.workout) { updatedWorkout in
+                viewModel.updateWorkout(updatedWorkout)
             }
         }
         .alert("Delete Workout?", isPresented: $viewModel.showingDeleteConfirmation) {
@@ -92,15 +91,15 @@ private struct DeloadBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.green.opacity(0.15))
         .foregroundStyle(.green)
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
 // MARK: - Workout Summary Header
 
 private struct WorkoutSummaryHeader: View {
-    @Environment(\.equipmentLoad) private var load
     let workout: Workout
+    let unit: WeightUnit
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -127,7 +126,7 @@ private struct WorkoutSummaryHeader: View {
 
                 HistoryStatBadge(
                     icon: "scalemass",
-                    value: load.volume(workout.totalVolume),
+                    value: formatVolume(workout.totalVolume, unit: unit),
                     label: "Volume"
                 )
 
@@ -142,8 +141,18 @@ private struct WorkoutSummaryHeader: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
+    }
+
+    private func formatVolume(_ volume: Double, unit: WeightUnit) -> String {
+        let unitAbbr = unit.abbreviation
+        if volume >= 1000000 {
+            return String(format: "%.1fM %@", volume / 1000000, unitAbbr)
+        } else if volume >= 1000 {
+            return String(format: "%.0fK %@", volume / 1000, unitAbbr)
+        }
+        return String(format: "%.0f %@", volume, unitAbbr)
     }
 }
 
@@ -151,6 +160,7 @@ private struct WorkoutSummaryHeader: View {
 
 struct WorkoutHistoryExerciseCard: View {
     let exercise: WorkoutExercise
+    let unit: WeightUnit
 
     private var completedSets: [ExerciseSet] {
         exercise.sets.filter { $0.completedAt != nil }
@@ -177,7 +187,7 @@ struct WorkoutHistoryExerciseCard: View {
             }
 
             // Sets table
-            SetsTableView(sets: exercise.sets)
+            SetsTableView(sets: exercise.sets, unit: unit)
 
             // Notes if any
             if !exercise.notes.isEmpty {
@@ -188,9 +198,7 @@ struct WorkoutHistoryExerciseCard: View {
             }
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .background(Color.solidCardFill, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -198,6 +206,7 @@ struct WorkoutHistoryExerciseCard: View {
 
 private struct SetsTableView: View {
     let sets: [ExerciseSet]
+    let unit: WeightUnit
 
     /// Check if any sets are timed to determine header style
     private var isTimedExercise: Bool {
@@ -241,7 +250,7 @@ private struct SetsTableView: View {
 
             // Sets
             ForEach(sets) { set in
-                HistorySetRow(set: set)
+                HistorySetRow(set: set, unit: unit)
 
                 if set.id != sets.last?.id {
                     Divider()
@@ -255,6 +264,7 @@ private struct SetsTableView: View {
 
 private struct HistorySetRow: View {
     let set: ExerciseSet
+    let unit: WeightUnit
 
     var body: some View {
         // Handle timed sets differently
@@ -291,7 +301,7 @@ private struct HistorySetRow: View {
 
                 // Added weight (for weighted timed exercises like weighted planks)
                 if let addedWeight = config.addedWeight, addedWeight > 0 {
-                    WeightText(addedWeight)
+                    Text(WeightConverter.format(addedWeight, unit: unit))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .fontWeight(.medium)
                 } else {
@@ -338,7 +348,7 @@ private struct HistorySetRow: View {
             }
 
             if let weight = set.weight {
-                WeightText(weight)
+                Text(WeightConverter.format(weight, unit: unit))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .fontWeight(.medium)
             } else {
@@ -366,4 +376,10 @@ private struct HistorySetRow: View {
             }
         }
     }
+}
+
+// MARK: - Helper Functions
+
+private func formatHistoryWeight(_ weight: Double) -> String {
+    WeightConverter.format(weight, unit: .pounds, includeUnit: false)
 }

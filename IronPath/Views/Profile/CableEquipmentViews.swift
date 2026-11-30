@@ -5,14 +5,18 @@ import SwiftUI
 /// Editor for free weights on a cable machine with count support
 /// Allows adding multiple of the same weight (e.g., 3x 5lb plates)
 struct FreeWeightsEditor: View {
-    @Environment(\.equipmentLoad) private var load
+    @Environment(DependencyContainer.self) private var dependencies
     @Binding var freeWeights: [CableMachineConfig.FreeWeight]
-    @State private var newWeight: Double?
+    @State private var newWeight: String = ""
     @State private var newCount: Int = 1
+
+    private var weightUnit: WeightUnit {
+        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+    }
 
     /// Common free weight values for quick add
     private var commonWeights: [Double] {
-        load.unit == .kilograms ? [1.25, 2.5, 5.0] : [2.5, 5.0, 7.5, 10.0]
+        weightUnit == .kilograms ? [1.25, 2.5, 5.0] : [2.5, 5.0, 7.5, 10.0]
     }
 
     var body: some View {
@@ -27,7 +31,7 @@ struct FreeWeightsEditor: View {
                     ForEach($freeWeights) { $freeWeight in
                         HStack {
                             // Weight display
-                            WeightText(freeWeight.weight)
+                            Text("\(formatWeight(freeWeight.weight)) \(weightUnit.abbreviation)")
                                 .font(.subheadline)
                                 .fontWeight(.medium)
 
@@ -75,7 +79,7 @@ struct FreeWeightsEditor: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color.orange.opacity(0.1))
-                        .cornerRadius(8)
+                        .clipShape(.rect(cornerRadius: 12))
                     }
                 }
             }
@@ -97,12 +101,12 @@ struct FreeWeightsEditor: View {
                                 freeWeights.append(CableMachineConfig.FreeWeight(weight: weight, count: 1))
                             }
                         } label: {
-                            WeightText(weight)
+                            Text("\(formatWeight(weight)) \(weightUnit.abbreviation)")
                                 .font(.caption)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(Color(.secondarySystemBackground))
-                                .cornerRadius(16)
+                                .background(Color.cardFill)
+                                .clipShape(.rect(cornerRadius: 20))
                         }
                         .buttonStyle(.plain)
                     }
@@ -111,11 +115,12 @@ struct FreeWeightsEditor: View {
 
             // Custom weight entry
             HStack {
-                WeightField($newWeight)
+                TextField("Weight", text: $newWeight)
+                    .keyboardType(.decimalPad)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
 
-                Text(load.unit.abbreviation)
+                Text(weightUnit.abbreviation)
                     .foregroundStyle(.secondary)
 
                 Text("×")
@@ -129,7 +134,7 @@ struct FreeWeightsEditor: View {
                     .frame(width: 20)
 
                 Button("Add") {
-                    if let weight = newWeight, weight > 0 {
+                    if let weight = WeightConverter.parse(newWeight), weight > 0 {
                         // Check if this weight already exists
                         if let existingIndex = freeWeights.firstIndex(where: { $0.weight == weight }) {
                             // Add to existing count
@@ -140,13 +145,17 @@ struct FreeWeightsEditor: View {
                                 freeWeights.append(CableMachineConfig.FreeWeight(weight: weight, count: newCount))
                             }
                         }
-                        newWeight = nil
+                        newWeight = ""
                         newCount = 1
                     }
                 }
-                .disabled((newWeight ?? 0) <= 0)
+                .disabled((WeightConverter.parse(newWeight) ?? 0) <= 0)
             }
         }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }
 
@@ -154,13 +163,13 @@ struct FreeWeightsEditor: View {
 
 struct CableMachineConfigEditor: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(\.equipmentLoad) private var load
+    @Environment(DependencyContainer.self) private var dependencies
     @State var config: CableMachineConfig
     let title: String
     let onSave: (CableMachineConfig) -> Void
 
     private var weightUnit: WeightUnit {
-        load.unit
+        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
     }
 
     var body: some View {
@@ -217,7 +226,7 @@ struct CableMachineConfigEditor: View {
 
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Preview: \(config.stackDescription(unit: weightUnit, formatWeight: { load.text($0, showingUnit: false) }))")
+                        Text("Preview: \(config.stackDescription(unit: weightUnit))")
                             .font(.subheadline)
                             .fontWeight(.medium)
 
@@ -226,12 +235,12 @@ struct CableMachineConfigEditor: View {
                             .foregroundStyle(.secondary)
 
                         let weights = config.availableWeights
-                        let preview = weights.prefix(15).map { load.text($0, showingUnit: false) }.joined(separator: ", ")
+                        let preview = weights.prefix(15).map { "\(formatWeight($0))" }.joined(separator: ", ")
                         Text(preview + (weights.count > 15 ? "... (\(weights.count) total)" : ""))
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        Text("Max: \(load.text(weights.last ?? 0))")
+                        Text("Max: \(formatWeight(weights.last ?? 0)) \(weightUnit.abbreviation)")
                             .font(.caption)
                             .foregroundStyle(.blue)
                     }
@@ -261,6 +270,10 @@ struct CableMachineConfigEditor: View {
             }
         }
     }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
+    }
 }
 
 // MARK: - Tier Input Row
@@ -270,19 +283,16 @@ struct CableMachineConfigEditor: View {
 struct TierInputRow: View {
     @Binding var tier: CableMachineConfig.PlateTier
 
-    @Environment(\.equipmentLoad) private var load
-    @State private var countText: String = ""
-    @FocusState private var countFocused: Bool
+    private let gymSettings: GymSettingsProviding
 
-    /// A cleared or non-positive weight is not written to the tier; the field shows the
-    /// tier's weight again when it loses focus.
-    private var plateWeight: Binding<Double?> {
-        Binding(
-            get: { tier.plateWeight },
-            set: { newValue in
-                if let newValue, newValue > 0 { tier.plateWeight = newValue }
-            }
-        )
+    @State private var countText: String = ""
+    @State private var weightText: String = ""
+    @FocusState private var countFocused: Bool
+    @FocusState private var weightFocused: Bool
+
+    init(tier: Binding<CableMachineConfig.PlateTier>, gymSettings: GymSettingsProviding? = nil) {
+        self._tier = tier
+        self.gymSettings = gymSettings ?? GymSettings.shared
     }
 
     var body: some View {
@@ -299,18 +309,32 @@ struct TierInputRow: View {
                 }
                 .onSubmit { commitCount() }
             Text("×")
-            WeightField(plateWeight)
+            TextField("Weight", text: $weightText)
+                .keyboardType(.decimalPad)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 70)
-            Text(load.unit.abbreviation)
+                .focused($weightFocused)
+                .onChange(of: weightFocused) { _, focused in
+                    if !focused {
+                        commitWeight()
+                    }
+                }
+                .onSubmit { commitWeight() }
+            Text(gymSettings.preferredWeightUnit.abbreviation)
                 .foregroundStyle(.secondary)
         }
         .onAppear {
             countText = String(tier.plateCount)
+            weightText = formatWeight(tier.plateWeight)
         }
         .onChange(of: tier.plateCount) { _, newValue in
             if !countFocused {
                 countText = String(newValue)
+            }
+        }
+        .onChange(of: tier.plateWeight) { _, newValue in
+            if !weightFocused {
+                weightText = formatWeight(newValue)
             }
         }
     }
@@ -326,5 +350,22 @@ struct TierInputRow: View {
             // Reset to current value if invalid
             countText = String(tier.plateCount)
         }
+    }
+
+    private func commitWeight() {
+        if let value = WeightConverter.parse(weightText), value > 0 {
+            tier.plateWeight = value
+        } else if weightText.isEmpty {
+            // Keep minimum of 1 if cleared
+            tier.plateWeight = 1.0
+            weightText = "1"
+        } else {
+            // Reset to current value if invalid
+            weightText = formatWeight(tier.plateWeight)
+        }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: gymSettings.preferredWeightUnit, includeUnit: false)
     }
 }

@@ -4,6 +4,7 @@ import XCTest
 @MainActor
 final class ExerciseDetailViewModelTests: XCTestCase {
     func testExerciseHistory_PreservesSessionWeightUnitsInReverseChronologicalOrder() {
+        let mockWorkoutDataManager = MockWorkoutDataManager()
         let exercise = TestData.benchPress
 
         let poundsWorkout = Workout(
@@ -48,7 +49,7 @@ final class ExerciseDetailViewModelTests: XCTestCase {
             weightUnit: .kilograms
         )
 
-        let history = WorkoutHistory.inMemory([poundsWorkout, kilogramsWorkout])
+        mockWorkoutDataManager.workoutHistory = [poundsWorkout, kilogramsWorkout]
 
         let sut = ExerciseDetailViewModel(
             exercise: WorkoutExercise(
@@ -56,7 +57,7 @@ final class ExerciseDetailViewModelTests: XCTestCase {
                 sets: [TestData.standardSet(number: 1, weight: 135)],
                 orderIndex: 0
             ),
-            history: history
+            workoutDataManager: mockWorkoutDataManager
         )
 
         XCTAssertEqual(sut.exerciseHistory.count, 2)

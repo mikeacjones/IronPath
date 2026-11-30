@@ -1,6 +1,7 @@
 import XCTest
 @testable import IronPath
 
+@MainActor
 final class GymProfileUnitConversionTests: XCTestCase {
     func testConvertEquipmentWeightsMigratesPoundsProfileToKilograms() {
         var profile = GymProfile(
@@ -15,7 +16,7 @@ final class GymProfileUnitConversionTests: XCTestCase {
             selectedBarWeight: 45
         )
 
-        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
+        profile.convertEquipmentWeights(from: .pounds, to: .kilograms)
 
         XCTAssertEqual(profile.preferredWeightUnit, .kilograms)
         XCTAssertEqual(profile.selectedBarWeight, 20)
@@ -31,5 +32,24 @@ final class GymProfileUnitConversionTests: XCTestCase {
         XCTAssertEqual(GymProfile.defaultDumbbellMinWeight(for: .kilograms), 2.5)
         XCTAssertEqual(GymProfile.defaultDumbbellMaxWeight(for: .kilograms), 50)
         XCTAssertEqual(CableMachineConfig.defaultConfigForUnit(.kilograms).plateTiers.first?.plateWeight, 2.5)
+    }
+
+    func testOldProfilesWithCablesGainNewMachineTypes() throws {
+        var profile = GymProfile(name: "Old", availableEquipment: [.cables, .dumbbells], defaultCableConfig: .defaultConfig)
+        profile.availableMachines = [.pecDeck]
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(profile)) as! [String: Any]
+        json.removeValue(forKey: "machineCatalogVersion")
+
+        let decoded = try JSONDecoder().decode(GymProfile.self, from: JSONSerialization.data(withJSONObject: json))
+
+        XCTAssertTrue(decoded.availableMachines.isSuperset(of: SpecificMachine.addedInCatalogV2))
+        XCTAssertTrue(decoded.availableMachines.contains(.pecDeck))
+    }
+
+    func testCurrentProfilesKeepTheirMachineSelection() throws {
+        var profile = GymProfile(name: "New", availableEquipment: [.cables], defaultCableConfig: .defaultConfig)
+        profile.availableMachines = []
+        let decoded = try JSONDecoder().decode(GymProfile.self, from: JSONEncoder().encode(profile))
+        XCTAssertTrue(decoded.availableMachines.isEmpty)
     }
 }

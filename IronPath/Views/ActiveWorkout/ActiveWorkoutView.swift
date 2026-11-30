@@ -3,7 +3,6 @@ import SwiftUI
 struct ActiveWorkoutView: View {
     let workout: Workout
     let userProfile: UserProfile?
-    let history: WorkoutHistory
     let onComplete: (Workout) -> Void
     let onCancel: () -> Void
 
@@ -15,6 +14,19 @@ struct ActiveWorkoutView: View {
     // Add exercise state (UI-only, stays in View)
     @State private var showAddExerciseSheet = false
     @State private var showCreateGroupSheet = false
+    @State private var showFinishEarlyConfirmation = false
+
+    private var hasLoggedWork: Bool {
+        viewModel.workout.exercises.contains(where: \.hasCompletedWorkingSet)
+    }
+
+    private var finishEarlyTitle: String {
+        let remaining = viewModel.workout.exercises
+            .flatMap(\.sets)
+            .filter { $0.setType != .warmup && !$0.isCompleted }
+            .count
+        return "Finish with \(remaining) set\(remaining == 1 ? "" : "s") left?"
+    }
 
     /// Convenience accessor for the current workout state
     private var currentWorkout: Workout {
@@ -22,21 +34,14 @@ struct ActiveWorkoutView: View {
         nonmutating set { viewModel.workout = newValue }
     }
 
-    init(
-        workout: Workout,
-        userProfile: UserProfile?,
-        history: WorkoutHistory,
-        onComplete: @escaping (Workout) -> Void,
-        onCancel: @escaping () -> Void
-    ) {
+    init(workout: Workout, userProfile: UserProfile?, onComplete: @escaping (Workout) -> Void, onCancel: @escaping () -> Void) {
         self.workout = workout
         self.userProfile = userProfile
-        self.history = history
         self.onComplete = onComplete
         self.onCancel = onCancel
 
         // Initialize the active workout ViewModel
-        let activeVM = ActiveWorkoutViewModel(workout: workout, userProfile: userProfile, history: history)
+        let activeVM = ActiveWorkoutViewModel(workout: workout, userProfile: userProfile)
         activeVM.onComplete = onComplete
         activeVM.onCancel = onCancel
         _viewModel = State(initialValue: activeVM)
@@ -49,19 +54,8 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         ZStack {
-            VStack(spacing: 0) {
-                // Timer header
-                WorkoutTimerHeader(
-                    startTime: viewModel.workoutStartTime,
-                    completedCount: viewModel.completedExercisesCount,
-                    totalCount: viewModel.totalExercisesCount
-                )
-
-                // Global rest timer (visible when timer is active)
-                // Isolated in its own view to prevent re-renders from affecting exercise list
-                RestTimerBarContainer()
-
-                // Exercise list
+                // Exercise list. The header, rest timer and Finish bar float
+                // above it as glass; the list scrolls underneath them.
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         DraggableExerciseList(
@@ -105,9 +99,8 @@ struct ActiveWorkoutView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color(.systemGray6))
                             .foregroundStyle(.blue)
-                            .cornerRadius(12)
+                            .cardSurface()
                         }
 
                         // Create Superset button (only show if there are 2+ ungrouped exercises)
@@ -123,19 +116,37 @@ struct ActiveWorkoutView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(Color(.systemGray6))
                                 .foregroundStyle(.purple)
-                                .cornerRadius(12)
+                                .cardSurface()
                             }
                         }
                     }
                     .padding()
                 }
+                .screenBackdrop()
+                .safeAreaBar(edge: .top) {
+                    VStack(spacing: 8) {
+                        // Timer header
+                        WorkoutTimerHeader(
+                            startTime: viewModel.workoutStartTime,
+                            completedCount: viewModel.completedExercisesCount,
+                            totalCount: viewModel.totalExercisesCount
+                        )
 
-                // Finish button
-                VStack {
+                        // Global rest timer (visible when timer is active)
+                        // Isolated in its own view to prevent re-renders from affecting exercise list
+                        RestTimerBarContainer()
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 4)
+                }
+                .bottomActionBar {
                     Button {
-                        viewModel.finishWorkout()
+                        if viewModel.allExercisesCompleted {
+                            viewModel.finishWorkout()
+                        } else {
+                            showFinishEarlyConfirmation = true
+                        }
                     } label: {
                         HStack {
                             Image(systemName: viewModel.allExercisesCompleted ? "checkmark.circle.fill" : "flag.checkered")
@@ -143,15 +154,24 @@ struct ActiveWorkoutView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .tint(viewModel.allExercisesCompleted ? .green : .blue)
                     .disabled(viewModel.isFinishing)
                     .accessibilityIdentifier("finish_workout_button")
+                    .confirmationDialog(finishEarlyTitle, isPresented: $showFinishEarlyConfirmation, titleVisibility: .visible) {
+                        if hasLoggedWork {
+                            Button("Finish Workout") { viewModel.finishWorkout() }
+                        } else {
+                            Button("Discard Workout", role: .destructive) { viewModel.cancelWorkout() }
+                        }
+                        Button("Keep Going", role: .cancel) { }
+                    } message: {
+                        Text(hasLoggedWork
+                             ? "Logged sets will be saved. Exercises you didn't log keep their current targets."
+                             : "No working sets are logged yet, so there's nothing to save.")
+                    }
                 }
-                .padding()
-                .background(Color(.systemBackground))
-            }
 
             // Rest complete banner overlay (isolated to prevent re-renders)
             RestCompleteBannerContainer()
@@ -197,19 +217,21 @@ struct ActiveWorkoutView: View {
 
             ExerciseDetailSheet(
                 exercise: currentExercise,
-                history: history,
                 onUpdate: { updatedExercise in
                     viewModel.handleExerciseUpdateFromSheet(updatedExercise)
                 },
-                onLogged: { updatedExercise, followUps in
-                    viewModel.carryOut(followUps, after: updatedExercise)
+                onUpdateWithoutDismiss: { updatedExercise in
+                    // Update without dismissing - used for superset navigation
+                    // Also navigate to next exercise in group
+                    viewModel.updateExerciseAndNavigateToNext(updatedExercise)
                 },
-                session: .live(in: viewModel.workout),
+                onAutosave: { updatedExercise in
+                    viewModel.updateExercise(updatedExercise, dismissSheet: false)
+                },
                 groupInfo: groupInfo,
-                onNavigateToNextInGroup: { updatedExercise in
-                    viewModel.moveToNextInGroup(after: updatedExercise)
-                },
-                nextExerciseInGroup: nextExercise
+                onNavigateToNextInGroup: nil, // Navigation now handled by onUpdateWithoutDismiss
+                nextExerciseInGroup: nextExercise,
+                workoutWeightUnit: viewModel.workout.weightUnit
             )
             .id(currentExercise.id) // Force SwiftUI to recreate view when exercise changes
         }
@@ -252,6 +274,7 @@ struct ActiveWorkoutView: View {
             if let completedWorkout = viewModel.completedWorkoutForSummary {
                 WorkoutCompletionSummaryView(
                     workout: completedWorkout,
+                    unlogged: viewModel.unloggedWorkForSummary,
                     userProfile: userProfile,
                     onDismiss: {
                         viewModel.dismissCompletionSummary()

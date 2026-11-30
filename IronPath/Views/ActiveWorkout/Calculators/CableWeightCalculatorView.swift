@@ -6,30 +6,44 @@ import SwiftUI
 struct CableWeightCalculatorView: View {
     let targetWeight: Double
     let exerciseName: String
+    let weightUnit: WeightUnit
     let onSelectWeight: (Double) -> Void
 
+    private let gymSettings: GymSettingsProviding
+
     @Environment(\.dismiss) var dismiss
-    @Environment(\.equipmentLoad) private var load
-    @Environment(GymProfiles.self) private var gymProfiles
+    @Environment(DependencyContainer.self) private var dependencies
     @State private var showingConfigEditor = false
 
+    init(
+        targetWeight: Double,
+        exerciseName: String,
+        weightUnit: WeightUnit = .pounds,
+        onSelectWeight: @escaping (Double) -> Void,
+        gymSettings: GymSettingsProviding? = nil
+    ) {
+        self.targetWeight = targetWeight
+        self.exerciseName = exerciseName
+        self.weightUnit = weightUnit
+        self.onSelectWeight = onSelectWeight
+        self.gymSettings = gymSettings ?? GymSettings.shared
+    }
+
     private var config: CableMachineConfig {
-        gymProfiles.active.cableConfig(for: exerciseName)
+        gymSettings.cableConfig(for: exerciseName)
     }
 
+    private var activeProfile: GymProfile {
+        dependencies.gymProfileManager.activeProfile ?? .defaultProfile
+    }
+
+    /// The stack in the unit this screen shows. The stack itself is stored in the gym's unit.
     private var station: EquipmentLoad.Station {
-        load.on(.cables, exercise: exerciseName)
+        EquipmentLoad(profile: activeProfile, unit: weightUnit).on(.cables, exercise: exerciseName)
     }
 
-    /// Every loadable weight, ascending
     private var availableWeights: [Double] {
-        let station = station
-        var weights = [station.nearest(to: 0)]
-        // Bounded walk up the stack; no real cable stack has this many positions
-        while weights.count < 1000, let next = station.next(above: weights[weights.count - 1]) {
-            weights.append(next)
-        }
-        return weights
+        station.weights(upTo: 100_000)
     }
 
     private var nearestWeight: Double {
@@ -40,15 +54,18 @@ struct CableWeightCalculatorView: View {
         station.nearby(targetWeight, count: 7)
     }
 
-    private func stackBreakdown(for weight: Double) -> (pin: Int, freeWeight: Double)? {
-        if case let .stack(pin, _, freeWeight)? = station.breakdown(of: weight) {
-            return (pin, freeWeight)
-        }
-        return nil
+    /// Pin and add-on weight for a loadable weight, in the unit this screen shows.
+    private func breakdown(of weight: Double) -> (pin: Int, freeWeight: Double)? {
+        guard case let .stack(pin, _, freeWeight)? = station.breakdown(of: weight) else { return nil }
+        return (pin, freeWeight)
     }
 
     private var hasCustomConfig: Bool {
-        gymProfiles.active[exercise: exerciseName].cable != nil
+        gymSettings.cableMachineConfigs[exerciseName] != nil
+    }
+
+    private var unit: String {
+        weightUnit.abbreviation
     }
 
     var body: some View {
@@ -60,7 +77,7 @@ struct CableWeightCalculatorView: View {
                         Text("Target Weight")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        WeightText(targetWeight)
+                        Text("\(formatWeight(targetWeight)) \(unit)")
                             .font(.system(size: 48, weight: .bold))
                     }
                     .padding(.top)
@@ -83,13 +100,10 @@ struct CableWeightCalculatorView: View {
                                                 .padding(.vertical, 2)
                                                 .background(Color.blue)
                                                 .foregroundStyle(.white)
-                                                .cornerRadius(4)
+                                                .clipShape(.rect(cornerRadius: 6))
                                         }
                                     }
-                                    // The stored config is in the Gym Profile's unit; show it in the unit in effect.
-                                    Text(config.stackDescription(unit: load.unit, formatWeight: {
-                                        load.text(load.weight($0, from: gymProfiles.active.preferredWeightUnit), showingUnit: false)
-                                    }))
+                                    Text(config.stackDescription(unit: activeProfile.preferredWeightUnit))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -104,8 +118,8 @@ struct CableWeightCalculatorView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal)
@@ -124,7 +138,7 @@ struct CableWeightCalculatorView: View {
                             GridItem(.flexible())
                         ], spacing: 10) {
                             ForEach(weightsNearTarget, id: \.self) { weight in
-                                let breakdown = stackBreakdown(for: weight)
+                                let breakdown = breakdown(of: weight)
                                 Button {
                                     onSelectWeight(weight)
                                 } label: {
@@ -132,7 +146,9 @@ struct CableWeightCalculatorView: View {
                                         weight: weight,
                                         pinNumber: breakdown?.pin,
                                         freeWeight: breakdown?.freeWeight ?? 0,
-                                        isSelected: weight == nearestWeight
+                                        isSelected: weight == nearestWeight,
+                                        weightUnit: weightUnit,
+                                        gymSettings: gymSettings
                                     )
                                 }
                                 .buttonStyle(.plain)
@@ -149,17 +165,17 @@ struct CableWeightCalculatorView: View {
                                     GridItem(.flexible())
                                 ], spacing: 8) {
                                     ForEach(availableWeights, id: \.self) { weight in
-                                        let breakdown = stackBreakdown(for: weight)
+                                        let breakdown = breakdown(of: weight)
                                         Button {
                                             onSelectWeight(weight)
                                         } label: {
                                             VStack(spacing: 2) {
-                                                WeightText(weight, showingUnit: false)
+                                                Text("\(formatWeight(weight))")
                                                     .font(.caption)
                                                     .fontWeight(.medium)
                                                 if let bd = breakdown {
                                                     if bd.pin > 0 && bd.freeWeight > 0 {
-                                                        Text("Pin \(bd.pin)+\(load.text(bd.freeWeight, showingUnit: false))")
+                                                        Text("Pin \(bd.pin)+\(formatWeight(bd.freeWeight))")
                                                             .font(.system(size: 9))
                                                             .foregroundStyle(.blue)
                                                     } else if bd.pin > 0 {
@@ -167,7 +183,7 @@ struct CableWeightCalculatorView: View {
                                                             .font(.system(size: 9))
                                                             .foregroundStyle(.blue)
                                                     } else if bd.freeWeight > 0 {
-                                                        Text("\(load.text(bd.freeWeight)) free")
+                                                        Text("\(formatWeight(bd.freeWeight))\(unit) free")
                                                             .font(.system(size: 9))
                                                             .foregroundStyle(.orange)
                                                     }
@@ -175,8 +191,8 @@ struct CableWeightCalculatorView: View {
                                             }
                                             .padding(.vertical, 6)
                                             .frame(maxWidth: .infinity)
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(6)
+                                            .background(Color.cardFill)
+                                            .clipShape(.rect(cornerRadius: 8))
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -203,12 +219,15 @@ struct CableWeightCalculatorView: View {
                     config: config,
                     title: exerciseName,
                     onSave: { newConfig in
-                        gymProfiles.active[exercise: exerciseName].cable = newConfig
+                        gymSettings.setCableConfig(newConfig, for: exerciseName)
                     }
                 )
-                .equipmentLoadEditingActiveGymProfile()
             }
         }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }
 
@@ -220,27 +239,36 @@ struct CableWeightButton: View {
     let pinNumber: Int?
     let freeWeight: Double
     let isSelected: Bool
+    let weightUnit: WeightUnit
 
-    @Environment(\.equipmentLoad) private var load
+    private let gymSettings: GymSettingsProviding
 
     init(
         weight: Double,
         pinNumber: Int?,
         freeWeight: Double = 0,
-        isSelected: Bool
+        isSelected: Bool,
+        weightUnit: WeightUnit = .pounds,
+        gymSettings: GymSettingsProviding? = nil
     ) {
         self.weight = weight
         self.pinNumber = pinNumber
         self.freeWeight = freeWeight
         self.isSelected = isSelected
+        self.weightUnit = weightUnit
+        self.gymSettings = gymSettings ?? GymSettings.shared
+    }
+
+    private var unit: String {
+        weightUnit.abbreviation
     }
 
     var body: some View {
         VStack(spacing: 4) {
-            WeightText(weight, showingUnit: false)
+            Text("\(formatWeight(weight))")
                 .font(.title3)
                 .fontWeight(.semibold)
-            Text(load.unit.abbreviation)
+            Text(unit)
                 .font(.caption2)
                 .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
 
@@ -255,7 +283,7 @@ struct CableWeightButton: View {
                             .fontWeight(.medium)
                     }
                     if freeWeight > 0 {
-                        Text("+ \(load.text(freeWeight))")
+                        Text("+ \(formatWeight(freeWeight))\(unit)")
                             .font(.system(size: 9))
                     }
                 }
@@ -263,7 +291,7 @@ struct CableWeightButton: View {
                 .padding(.top, 2)
             } else if freeWeight > 0 {
                 // Only free weights, no pin
-                Text("\(load.text(freeWeight)) free")
+                Text("\(formatWeight(freeWeight))\(unit) free")
                     .font(.caption2)
                     .fontWeight(.medium)
                     .foregroundStyle(isSelected ? .white.opacity(0.9) : .orange)
@@ -272,8 +300,52 @@ struct CableWeightButton: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(isSelected ? Color.blue : Color(.systemGray6))
+        .background(isSelected ? Color.blue : Color.cardFill)
         .foregroundStyle(isSelected ? .white : .primary)
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
+    }
+}
+
+// MARK: - Weight Option Row
+
+/// A row showing a weight option with selection indicator
+struct WeightOptionRow: View {
+    let weight: Double
+    let label: String
+    let isSelected: Bool
+    let weightUnit: WeightUnit
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("\(formatWeight(weight)) \(weightUnit.abbreviation)")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.title2)
+            } else {
+                Image(systemName: "circle")
+                    .foregroundStyle(.gray)
+                    .font(.title2)
+            }
+        }
+        .padding()
+        .background(isSelected ? Color.green.opacity(0.1) : Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }

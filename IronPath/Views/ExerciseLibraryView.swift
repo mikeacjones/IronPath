@@ -94,7 +94,6 @@ struct ExerciseLibraryView: View {
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                 }
-                .background(Color(.systemGroupedBackground))
 
                 // Exercise list
                 List {
@@ -134,9 +133,9 @@ struct FilterChip: View {
         .font(.subheadline)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(isActive ? Color.blue : Color(.systemGray5))
+        .background(isActive ? Color.blue : Color.chipFill)
         .foregroundStyle(isActive ? .white : .primary)
-        .cornerRadius(16)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
@@ -242,8 +241,8 @@ struct ExerciseLibraryDetailView: View {
                         .font(.subheadline)
                     }
                     .padding()
-                    .background(Color(.systemGray6))
-                    .cornerRadius(12)
+                    .background(Color.cardFill)
+                    .clipShape(.rect(cornerRadius: 20))
                     .padding(.horizontal)
 
                     // Instructions
@@ -256,8 +255,8 @@ struct ExerciseLibraryDetailView: View {
                                 .font(.body)
                         }
                         .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                         .padding(.horizontal)
                     }
 
@@ -272,7 +271,7 @@ struct ExerciseLibraryDetailView: View {
                         }
                         .padding()
                         .background(Color.yellow.opacity(0.1))
-                        .cornerRadius(12)
+                        .clipShape(.rect(cornerRadius: 20))
                         .padding(.horizontal)
                     }
 
@@ -286,8 +285,8 @@ struct ExerciseLibraryDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding()
-                    .background(Color(.systemGray6))
-                    .cornerRadius(12)
+                    .background(Color.cardFill)
+                    .clipShape(.rect(cornerRadius: 20))
                     .padding(.horizontal)
                 }
                 .padding(.vertical)
@@ -335,8 +334,8 @@ struct ExercisePreferencePickerView: View {
                 .foregroundStyle(.secondary)
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 
     private var preferenceDescription: String {
@@ -344,9 +343,9 @@ struct ExercisePreferencePickerView: View {
         case .normal:
             return "This exercise will be suggested based on your workout type and goals."
         case .preferMore:
-            return "Your AI will prioritize including this exercise in your workouts."
+            return "Plans will pick this exercise first when it fits the session."
         case .preferLess:
-            return "Your AI will avoid this exercise unless you specifically request it."
+            return "Plans will skip this exercise unless nothing else fits."
         case .doNotSuggest:
             return "This exercise will never be included in generated workouts."
         }
@@ -380,11 +379,11 @@ struct PreferenceButton: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(isSelected ? preferenceColor.opacity(0.2) : Color(.systemGray5))
+            .background(isSelected ? preferenceColor.opacity(0.2) : Color.chipFill)
             .foregroundStyle(isSelected ? preferenceColor : .secondary)
-            .cornerRadius(10)
+            .clipShape(.rect(cornerRadius: 14))
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(isSelected ? preferenceColor : Color.clear, lineWidth: 2)
             )
         }
@@ -421,7 +420,7 @@ struct YouTubeVideoView: View {
             HStack(spacing: 12) {
                 // YouTube play icon
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.red)
                         .frame(width: 36, height: 26)
                     Image(systemName: "play.fill")
@@ -446,8 +445,8 @@ struct YouTubeVideoView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color(.systemGray6))
-            .cornerRadius(10)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
     }

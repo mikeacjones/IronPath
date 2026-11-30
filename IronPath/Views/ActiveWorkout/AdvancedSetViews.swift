@@ -14,15 +14,19 @@ struct AdvancedSetRowView: View {
     let onRestPeriodChanged: ((Int, TimeInterval) -> Void)?
     let onDurationChanged: ((Int, TimeInterval) -> Void)?
     let onAddedWeightChanged: ((Int, Double?) -> Void)?
-    let onLog: (SetLogging.Event) -> Void
+    let suppressRestTimer: Bool
+    let isLastSet: Bool
+    let onSetCompleted: (() -> Void)?
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
     let workingSetNumber: Int?
     let previousSetWeight: Double?
     let isFirstIncompleteSet: Bool
+    let weightUnit: WeightUnit
 
-    @State private var weight: Double?
+    @State private var weight: String
     @State private var reps: String
+    @State private var isCompleted: Bool
     @State private var showPlateCalculator: Bool = false
     @State private var showDropSetEditor: Bool = false
     @State private var showRestPauseEditor: Bool = false
@@ -40,13 +44,15 @@ struct AdvancedSetRowView: View {
         onRestPeriodChanged: ((Int, TimeInterval) -> Void)? = nil,
         onDurationChanged: ((Int, TimeInterval) -> Void)? = nil,
         onAddedWeightChanged: ((Int, Double?) -> Void)? = nil,
-        onLog: @escaping (SetLogging.Event) -> Void = { _ in },
+        suppressRestTimer: Bool = false,
+        isLastSet: Bool = false,
+        onSetCompleted: (() -> Void)? = nil,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         workingSetNumber: Int? = nil,
         previousSetWeight: Double? = nil,
         isFirstIncompleteSet: Bool = false,
-        suggestedWeight: Double? = nil
+        weightUnit: WeightUnit = .pounds
     ) {
         self.set = set
         self.setIndex = setIndex
@@ -58,19 +64,19 @@ struct AdvancedSetRowView: View {
         self.onRestPeriodChanged = onRestPeriodChanged
         self.onDurationChanged = onDurationChanged
         self.onAddedWeightChanged = onAddedWeightChanged
-        self.onLog = onLog
+        self.suppressRestTimer = suppressRestTimer
+        self.isLastSet = isLastSet
+        self.onSetCompleted = onSetCompleted
         self.isLiveWorkout = isLiveWorkout
         self.isPendingWorkout = isPendingWorkout
         self.workingSetNumber = workingSetNumber
         self.previousSetWeight = previousSetWeight
         self.isFirstIncompleteSet = isFirstIncompleteSet
+        self.weightUnit = weightUnit
 
-        _weight = State(initialValue: set.weight ?? suggestedWeight)
+        _weight = State(initialValue: set.weight.map { formatWeight($0) } ?? "")
         _reps = State(initialValue: isPendingWorkout ? String(set.targetReps) : (set.actualReps.map { String($0) } ?? String(set.targetReps)))
-    }
-
-    private var isCompleted: Bool {
-        self.set.isCompleted
+        _isCompleted = State(initialValue: set.isCompleted)
     }
 
     private var isRestTimerActiveForThisSet: Bool {
@@ -108,16 +114,19 @@ struct AdvancedSetRowView: View {
                     equipment: equipment,
                     weight: $weight,
                     reps: $reps,
-                    isCompleted: isCompleted,
+                    isCompleted: $isCompleted,
                     onUpdate: onUpdate,
                     onWeightChanged: onWeightChanged,
                     onRepsChanged: onRepsChanged,
                     onRestPeriodChanged: onRestPeriodChanged,
-                    onLog: onLog,
+                    suppressRestTimer: suppressRestTimer,
+                    isLastSet: isLastSet,
+                    onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
                     isPendingWorkout: isPendingWorkout,
                     workingSetNumber: workingSetNumber,
-                    previousSetWeight: previousSetWeight
+                    previousSetWeight: previousSetWeight,
+                    weightUnit: weightUnit
                 )
 
             case .warmup:
@@ -128,11 +137,14 @@ struct AdvancedSetRowView: View {
                     equipment: equipment,
                     weight: $weight,
                     reps: $reps,
-                    isCompleted: isCompleted,
+                    isCompleted: $isCompleted,
                     onUpdate: onUpdate,
-                    onLog: onLog,
+                    suppressRestTimer: suppressRestTimer,
+                    isLastSet: isLastSet,
+                    onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout
+                    isPendingWorkout: isPendingWorkout,
+                    weightUnit: weightUnit
                 )
 
             case .dropSet:
@@ -142,9 +154,12 @@ struct AdvancedSetRowView: View {
                     exerciseName: exerciseName,
                     equipment: equipment,
                     onUpdate: onUpdate,
-                    onLog: onLog,
+                    suppressRestTimer: suppressRestTimer,
+                    isLastSet: isLastSet,
+                    onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout
+                    isPendingWorkout: isPendingWorkout,
+                    weightUnit: weightUnit
                 )
 
             case .restPause:
@@ -154,9 +169,12 @@ struct AdvancedSetRowView: View {
                     exerciseName: exerciseName,
                     equipment: equipment,
                     onUpdate: onUpdate,
-                    onLog: onLog,
+                    isLastSet: isLastSet,
+                    suppressRestTimer: suppressRestTimer,
+                    onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout
+                    isPendingWorkout: isPendingWorkout,
+                    weightUnit: weightUnit
                 )
 
             case .timed:
@@ -168,9 +186,12 @@ struct AdvancedSetRowView: View {
                     onUpdate: onUpdate,
                     onDurationChanged: onDurationChanged,
                     onAddedWeightChanged: onAddedWeightChanged,
-                    onLog: onLog,
+                    suppressRestTimer: suppressRestTimer,
+                    isLastSet: isLastSet,
+                    onSetCompleted: onSetCompleted,
                     isLiveWorkout: isLiveWorkout,
-                    isPendingWorkout: isPendingWorkout
+                    isPendingWorkout: isPendingWorkout,
+                    weightUnit: weightUnit
                 )
             }
 
@@ -194,23 +215,29 @@ struct AdvancedSetRowView: View {
                     exerciseName: exerciseName,
                     setNumber: set.setNumber,
                     targetDuration: set.timedSetConfig?.targetDuration ?? 30,
-                    onStart: {
-                        onLog(.start)
-                    },
                     onTimerComplete: { duration in
-                        onLog(.complete(.init(duration: duration)))
+                        completeTimedSet(withDuration: duration)
                     }
                 )
             }
         }
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(borderColor, lineWidth: borderWidth)
         )
+        .onChange(of: set.isCompleted) { _, completed in
+            isCompleted = completed
+        }
         .onChange(of: set.weight) { _, newWeight in
-            if !isCompleted, let newWeight = newWeight, weight != newWeight {
-                weight = newWeight
+            // Compare values, not text. This fires a moment after the field's own edit
+            // reached the model; by then the lifter may have typed a trailing "." that
+            // still reads as the same number, and rewriting the text would drop it.
+            if !isCompleted, let newWeight = newWeight {
+                let shown = WeightConverter.parse(weight)
+                if shown.map({ abs($0 - newWeight) > 0.0001 }) ?? true {
+                    weight = formatWeight(newWeight)
+                }
             }
         }
         .onChange(of: set.actualReps) { _, newReps in
@@ -219,17 +246,6 @@ struct AdvancedSetRowView: View {
                 if reps != newRepsString {
                     reps = newRepsString
                 }
-            }
-        }
-        .onChange(of: set.isCompleted) { _, nowCompleted in
-            // Completion may have recorded different values than the text fields hold,
-            // such as target reps for text that did not parse
-            guard nowCompleted, !isPendingWorkout else { return }
-            if let recordedReps = set.actualReps, reps != String(recordedReps) {
-                reps = String(recordedReps)
-            }
-            if let recordedWeight = set.weight, weight != recordedWeight {
-                weight = recordedWeight
             }
         }
         .onChange(of: set.targetReps) { _, newTargetReps in
@@ -243,6 +259,26 @@ struct AdvancedSetRowView: View {
     }
 
     // MARK: - Helper Methods
+
+    private func completeTimedSet(withDuration duration: TimeInterval) {
+        var updatedSet = set
+        updatedSet.timedSetConfig?.actualDuration = duration
+        updatedSet.completedAt = Date()
+        isCompleted = true
+        onUpdate(updatedSet)
+
+        // Start rest timer if applicable
+        if !suppressRestTimer && !isLastSet {
+            restTimerManager.startTimer(
+                duration: set.restPeriod,
+                exerciseName: exerciseName,
+                setNumber: set.setNumber
+            )
+        }
+
+        // Call completion callback
+        onSetCompleted?()
+    }
 
     private var borderColor: Color {
         if shouldShowExerciseTimerForThisSet && exerciseTimerManager.isActive {

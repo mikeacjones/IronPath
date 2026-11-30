@@ -6,9 +6,9 @@ import UIKit
 struct ProfileView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
-    @Environment(GymProfiles.self) private var gymProfiles
+    @State private var gymProfileManager = GymProfileManager.shared
     @State private var showingEditProfile = false
-    @State private var showingGymEquipment = false
+    @State private var showingGymSettings = false
     @State private var showingNewGymProfile = false
     @State private var editingGymProfile: GymProfile?
 
@@ -16,7 +16,7 @@ struct ProfileView: View {
         NavigationStack {
             List {
                 gymProfilesSection
-                activeGymEquipmentSection
+                activeGymSettingsSection
 
                 if let profile = appState.userProfile {
                     personalInfoSection(profile: profile)
@@ -28,7 +28,6 @@ struct ProfileView: View {
                 }
 
                 CustomEquipmentSection()
-                AIProviderSection()
                 AppSettingsSection()
                 NotificationsSection()
                 DataManagementSection()
@@ -38,21 +37,20 @@ struct ProfileView: View {
             .sheet(isPresented: $showingEditProfile) {
                 if let profile = appState.userProfile {
                     EditProfileView(profile: profile, onSave: { updatedProfile in
-                        appState.userProfile = updatedProfile
+                        appState.updateProfile(updatedProfile)
                         showingEditProfile = false
                     })
                 }
             }
-            .sheet(isPresented: $showingGymEquipment) {
+            .sheet(isPresented: $showingGymSettings) {
                 GymEquipmentSettingsView()
-                    .equipmentLoadEditingActiveGymProfile()
             }
             .sheet(isPresented: $showingNewGymProfile) {
                 GymProfileEditorView(
                     profile: nil,
                     equipmentManager: dependencies.equipmentManager,
                     onSave: { newProfile in
-                        gymProfiles.add(newProfile)
+                        gymProfileManager.addProfile(newProfile)
                         showingNewGymProfile = false
                     }
                 )
@@ -62,11 +60,11 @@ struct ProfileView: View {
                     profile: profile,
                     equipmentManager: dependencies.equipmentManager,
                     onSave: { updatedProfile in
-                        gymProfiles.update(updatedProfile)
+                        gymProfileManager.updateProfile(updatedProfile)
                         editingGymProfile = nil
                     },
-                    onDelete: gymProfiles.canDelete ? {
-                        gymProfiles.delete(id: profile.id)
+                    onDelete: gymProfileManager.profiles.count > 1 ? {
+                        gymProfileManager.deleteProfile(profile)
                         editingGymProfile = nil
                     } : nil
                 )
@@ -80,12 +78,12 @@ struct ProfileView: View {
 private extension ProfileView {
     var gymProfilesSection: some View {
         Section {
-            ForEach(gymProfiles.all) { profile in
+            ForEach(gymProfileManager.profiles) { profile in
                 GymProfileRow(
                     profile: profile,
-                    isActive: profile.id == gymProfiles.activeID,
+                    isActive: profile.id == gymProfileManager.activeProfileId,
                     onSelect: {
-                        gymProfiles.switchTo(id: profile.id)
+                        gymProfileManager.switchToProfile(profile)
                     },
                     onEdit: {
                         editingGymProfile = profile
@@ -105,17 +103,19 @@ private extension ProfileView {
         }
     }
 
-    var activeGymEquipmentSection: some View {
+    var activeGymSettingsSection: some View {
         Section {
             Button {
-                showingGymEquipment = true
+                showingGymSettings = true
             } label: {
                 HStack {
                     Label("Equipment Settings", systemImage: "gearshape.fill")
                     Spacer()
-                    Text(gymProfiles.active.name)
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
+                    if let profile = gymProfileManager.activeProfile {
+                        Text(profile.name)
+                            .foregroundStyle(.secondary)
+                            .font(.caption)
+                    }
                     Image(systemName: "chevron.right")
                         .foregroundStyle(.secondary)
                 }
@@ -154,7 +154,7 @@ private extension ProfileView {
                 set: { newValue in
                     var updated = profile
                     updated.workoutPreferences.trainingStyle = newValue
-                    appState.userProfile = updated
+                    appState.updateProfile(updated)
                 }
             )) {
                 ForEach(TrainingStyle.allCases, id: \.self) { style in
@@ -167,7 +167,7 @@ private extension ProfileView {
                 set: { newValue in
                     var updated = profile
                     updated.workoutPreferences.workoutSplit = newValue
-                    appState.userProfile = updated
+                    appState.updateProfile(updated)
                 }
             )) {
                 ForEach(WorkoutSplit.allCases, id: \.self) { split in
@@ -201,7 +201,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.warmupSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -216,7 +216,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.dropSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -231,7 +231,7 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.restPauseSetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
@@ -246,14 +246,14 @@ private extension ProfileView {
                     set: { newValue in
                         var updated = profile
                         updated.workoutPreferences.advancedTechniqueSettings.supersetMode = newValue
-                        appState.userProfile = updated
+                        appState.updateProfile(updated)
                     }
                 )
             )
         } header: {
             Text("Advanced Training Techniques")
         } footer: {
-            Text("Required: Always include. Allowed: AI decides. Disabled: Never include.")
+            Text("Required: always used where it applies. Allowed: used where the plan calls for it (warm-ups before the first compound for a muscle; drop sets and rest-pause on isolation lifts in the hardest week). Disabled: never used.")
         }
     }
 
@@ -268,9 +268,7 @@ private extension ProfileView {
     var resetOnboardingSection: some View {
         Section {
             Button("Reset Onboarding", role: .destructive) {
-                UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
-                appState.isOnboarded = false
-                appState.userProfile = nil
+                appState.resetOnboarding()
             }
         }
     }

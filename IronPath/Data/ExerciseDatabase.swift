@@ -7,12 +7,51 @@ final class ExerciseDatabase {
 
     private init() {}
 
-    /// All available exercises
+    /// All built-in exercises, de-duplicated by name, with IDs derived from their names.
     lazy var exercises: [Exercise] = {
-        return chestExercises + backExercises + shoulderExercises + bicepExercises +
-               tricepExercises + legExercises + coreExercises + trapBarExercises +
-               medicineBallExercises + kettlebellExercises
+        let all = chestExercises + backExercises + shoulderExercises + bicepExercises +
+            tricepExercises + legExercises + coreExercises + trapBarExercises +
+            medicineBallExercises + kettlebellExercises
+        var seen = Set<String>()
+        return all.compactMap { exercise in
+            guard seen.insert(exercise.lookupKey).inserted else { return nil }
+            var stable = exercise
+            stable.id = Exercise.stableID(forName: exercise.name)
+            stable.requiresBench = Self.benchExerciseKeys.contains(exercise.lookupKey)
+            return stable
+        }
     }()
+
+    /// Built-in free-weight exercises performed on a bench. Exercises whose `equipment` is
+    /// `.bench` aren't listed. Every entry must match a built-in name (checked by tests).
+    static let benchExerciseKeys: Set<String> = [
+        "barbell bench press", "dumbbell bench press", "close grip bench press", "jm press",
+        "incline barbell bench press", "incline dumbbell press", "decline bench press",
+        "dumbbell flyes", "dumbbell incline fly",
+        "dumbbell row", "chest supported row", "incline dumbbell row",
+        "seated military press", "seated dumbbell rear delt raise",
+        "preacher curls", "incline dumbbell curl", "spider curl",
+        "skull crushers", "dumbbell skullcrushers",
+        "hip thrust", "single leg hip thrust"
+    ]
+
+    private lazy var exercisesByKey: [String: Exercise] = {
+        var map: [String: Exercise] = [:]
+        for exercise in exercises {
+            map[exercise.lookupKey] = exercise
+        }
+        for exercise in exercises {
+            for alternate in exercise.alternateNames where map[Exercise.lookupKey(for: alternate)] == nil {
+                map[Exercise.lookupKey(for: alternate)] = exercise
+            }
+        }
+        return map
+    }()
+
+    /// Built-in exercise matching a name or alternate name (case-insensitive).
+    func exercise(named name: String) -> Exercise? {
+        exercisesByKey[Exercise.lookupKey(for: name)]
+    }
 
     // MARK: - Chest Exercises
 
@@ -159,7 +198,8 @@ final class ExerciseDatabase {
             alternateNames: ["Hammerstrength Chest Press", "Plate Loaded Chest Press"],
             primaryMuscleGroups: [.chest],
             secondaryMuscleGroups: [.triceps, .shoulders],
-            equipment: .cables,
+            equipment: .legPress,
+            specificMachine: .plateLoaded,
             difficulty: .intermediate,
             instructions: "Sit at Hammer Strength machine, press handles forward independently or together.",
             formTips: "Plate loaded machine allows independent arm movement. Great for addressing imbalances.",
@@ -171,7 +211,8 @@ final class ExerciseDatabase {
             alternateNames: ["Hammerstrength Incline Chest Press", "HS Incline Press"],
             primaryMuscleGroups: [.chest],
             secondaryMuscleGroups: [.shoulders, .triceps],
-            equipment: .cables,
+            equipment: .legPress,
+            specificMachine: .plateLoaded,
             difficulty: .intermediate,
             instructions: "Sit at incline Hammer Strength machine, press handles upward and forward.",
             formTips: "Targets upper chest. Independent handles allow unilateral training.",
@@ -226,6 +267,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.back],
             secondaryMuscleGroups: [.biceps],
             equipment: .cables,
+            specificMachine: .assistedPullUp,
             difficulty: .beginner,
             instructions: "Kneel on assistance pad, grip handles overhead, pull yourself up with machine assistance.",
             formTips: "Great for building up to unassisted pull-ups. Focus on form over weight.",
@@ -286,7 +328,8 @@ final class ExerciseDatabase {
             alternateNames: ["Hammerstrength Row", "HS Row", "Plate Loaded Row"],
             primaryMuscleGroups: [.back],
             secondaryMuscleGroups: [.biceps],
-            equipment: .cables,
+            equipment: .legPress,
+            specificMachine: .plateLoaded,
             difficulty: .intermediate,
             instructions: "Sit at Hammer Strength row machine, pull handles toward torso independently or together.",
             formTips: "Plate loaded machine. Great for heavy rowing with stable platform. Keep chest against pad.",
@@ -653,7 +696,8 @@ final class ExerciseDatabase {
             alternateNames: ["Hammerstrength Shoulder Press", "HS Shoulder Press", "Plate Loaded Shoulder Press"],
             primaryMuscleGroups: [.shoulders],
             secondaryMuscleGroups: [.triceps],
-            equipment: .cables,
+            equipment: .legPress,
+            specificMachine: .plateLoaded,
             difficulty: .intermediate,
             instructions: "Sit at Hammer Strength shoulder press, press handles overhead independently or together.",
             formTips: "Plate loaded machine. Independent handles allow unilateral work and addressing imbalances.",
@@ -713,6 +757,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.shoulders],
             secondaryMuscleGroups: [],
             equipment: .cables,
+            specificMachine: .lateralRaise,
             difficulty: .beginner,
             instructions: "Sit at lateral raise machine, raise arms out to sides until parallel with ground.",
             formTips: "Great for isolating side delts with constant tension.",
@@ -923,6 +968,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.biceps],
             secondaryMuscleGroups: [],
             equipment: .cables,
+            specificMachine: .bicepCurl,
             difficulty: .beginner,
             instructions: "Sit at bicep curl machine, curl handles towards shoulders.",
             formTips: "Great for isolating biceps with constant tension. Control the negative.",
@@ -1152,7 +1198,8 @@ final class ExerciseDatabase {
             alternateNames: ["Hammerstrength V-Squat", "HS V-Squat", "Plate Loaded Squat"],
             primaryMuscleGroups: [.quads, .glutes],
             secondaryMuscleGroups: [.hamstrings],
-            equipment: .cables,
+            equipment: .legPress,
+            specificMachine: .plateLoaded,
             difficulty: .intermediate,
             instructions: "Stand on platform of Hammer Strength V-Squat, shoulders under pads, squat down and drive through heels to stand.",
             formTips: "Plate loaded squat machine. Great alternative to barbell squat with less spinal loading.",
@@ -1203,6 +1250,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.hamstrings],
             secondaryMuscleGroups: [],
             equipment: .cables,
+            specificMachine: .legCurl,
             difficulty: .beginner,
             instructions: "Lie face down on machine, curl weight up toward glutes.",
             formTips: "Don't lift hips off the pad. Control the negative.",
@@ -1215,6 +1263,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.hamstrings],
             secondaryMuscleGroups: [],
             equipment: .cables,
+            specificMachine: .legCurl,
             difficulty: .beginner,
             instructions: "Sit at machine with legs extended, curl heels toward glutes.",
             formTips: "Keep back against pad. Control both phases of movement.",
@@ -1227,6 +1276,7 @@ final class ExerciseDatabase {
             primaryMuscleGroups: [.quads],
             secondaryMuscleGroups: [],
             equipment: .cables,
+            specificMachine: .legExtension,
             difficulty: .beginner,
             instructions: "Sit on machine, extend legs until straight.",
             formTips: "Don't use heavy weight - hard on the knees. Focus on the squeeze.",
@@ -1732,17 +1782,6 @@ final class ExerciseDatabase {
             videoURL: "https://www.youtube.com/watch?v=K2VljzCC16g",
             movementPattern: .isometric,
             supportsTiming: true
-        ),
-        Exercise(
-            name: "Mountain Climbers",
-            primaryMuscleGroups: [.abs],
-            secondaryMuscleGroups: [.shoulders],
-            equipment: .bodyweightOnly,
-            difficulty: .beginner,
-            instructions: "In push-up position, alternate driving knees to chest.",
-            formTips: "Keep hips down. Great for cardio and core.",
-            videoURL: "https://www.youtube.com/watch?v=nmwgirgXLYM",
-            movementPattern: .isolation
         ),
         Exercise(
             name: "Bicycle Crunches",

@@ -2,6 +2,15 @@ import SwiftUI
 import UIKit
 import OSLog
 
+// MARK: - Weight Formatting
+
+/// Formats a weight value, showing decimals only when needed
+/// - Parameter weight: The weight value to format
+/// - Returns: A string representation (e.g., "45" for 45.0, "42.5" for 42.5)
+func formatWeight(_ weight: Double) -> String {
+    WeightConverter.format(weight, unit: .pounds, includeUnit: false, usesGrouping: false)
+}
+
 // MARK: - Export Data
 
 struct ExportData: Identifiable {

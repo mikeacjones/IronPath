@@ -26,11 +26,8 @@ enum AppLogger {
     /// Cloud sync operations (iCloud, CloudKit)
     static let cloud = Logger(subsystem: subsystem, category: "CloudSync")
 
-    /// Workout generation and management
+    /// Workout planning and management
     static let workout = Logger(subsystem: subsystem, category: "Workout")
-
-    /// AI provider interactions (API calls, responses)
-    static let ai = Logger(subsystem: subsystem, category: "AI")
 
     /// Exercise database and similarity calculations
     static let exercise = Logger(subsystem: subsystem, category: "Exercise")
@@ -47,8 +44,11 @@ enum AppLogger {
     /// General app lifecycle and navigation
     static let app = Logger(subsystem: subsystem, category: "App")
 
-    /// Data persistence (UserDefaults, local storage)
+    /// Data persistence (SwiftData store, migration)
     static let persistence = Logger(subsystem: subsystem, category: "Persistence")
+
+    /// Apple Watch companion sync
+    static let watch = Logger(subsystem: subsystem, category: "Watch")
 }
 
 // MARK: - Logger Extensions
@@ -57,14 +57,5 @@ extension Logger {
     /// Log an error with the error's localized description
     func error(_ message: String, error: Error) {
         self.error("\(message): \(error.localizedDescription)")
-    }
-
-    /// Log a network response status
-    func networkResponse(endpoint: String, statusCode: Int) {
-        if (200..<300).contains(statusCode) {
-            self.debug("[\(statusCode)] \(endpoint)")
-        } else {
-            self.warning("[\(statusCode)] \(endpoint)")
-        }
     }
 }

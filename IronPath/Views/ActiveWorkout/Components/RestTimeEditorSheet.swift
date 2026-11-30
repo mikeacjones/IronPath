@@ -117,9 +117,9 @@ private struct PresetButton: View {
                 .fontWeight(.medium)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(isSelected ? Color.blue : Color(.secondarySystemBackground))
+                .background(isSelected ? Color.blue : Color.cardFill)
                 .foregroundStyle(isSelected ? .white : .primary)
-                .cornerRadius(20)
+                .clipShape(.rect(cornerRadius: 28))
         }
     }
 

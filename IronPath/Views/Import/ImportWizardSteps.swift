@@ -37,7 +37,7 @@ struct FileSelectionStep: View {
                 Label("Select CSV File", systemImage: "folder")
                     .frame(maxWidth: 280)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
 
             // Loading indicator
@@ -68,8 +68,8 @@ struct FileSelectionStep: View {
                     }
                 }
                 .padding()
-                .background(Color(.systemGray6))
-                .cornerRadius(12)
+                .background(Color.cardFill)
+                .clipShape(.rect(cornerRadius: 20))
             }
 
             Spacer()
@@ -238,18 +238,18 @@ struct DataPreviewStep: View {
                 Button("Select All") {
                     session.selectAllWorkouts()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
 
                 Button("Deselect All") {
                     session.deselectAllWorkouts()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
             }
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color.cardFill)
     }
 }
 
@@ -350,7 +350,7 @@ struct ExerciseMappingStep: View {
                 .multilineTextAlignment(.center)
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color.cardFill)
     }
 
     private var allMappedView: some View {
@@ -414,7 +414,7 @@ struct WorkoutReviewStep: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color.cardFill)
     }
 }
 
@@ -532,6 +532,11 @@ struct ImportProgressStep: View {
                 Label("\(result.successCount) workouts imported", systemImage: "checkmark")
                     .foregroundStyle(.green)
 
+                if result.duplicateCount > 0 {
+                    Label("\(result.duplicateCount) already in your history, skipped", systemImage: "arrow.uturn.right")
+                        .foregroundStyle(.secondary)
+                }
+
                 if result.hasFailures {
                     Label("\(result.failedWorkouts.count) workouts failed", systemImage: "xmark")
                         .foregroundStyle(.red)
@@ -542,7 +547,7 @@ struct ImportProgressStep: View {
             Button("Done") {
                 onComplete()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
         }
     }

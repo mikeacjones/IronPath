@@ -85,44 +85,6 @@ struct EquipmentLoad: Sendable {
         return showingUnit ? "\(number) \(unit.abbreviation)" : number
     }
 
-    /// "102.5": always a "." separator and no grouping, for text sent to a language model.
-    func promptText(_ weight: Double) -> String {
-        String(
-            format: "%.\(Self.decimalPlaces(for: weight))f",
-            locale: Locale(identifier: "en_US_POSIX"),
-            weight
-        )
-    }
-
-    /// The profile's loadable equipment as plain text for a language model, in `unit`.
-    func promptEquipmentSummary() -> String {
-        var lines = ["Weight unit: \(unit.abbreviation)"]
-
-        for equipment in Equipment.allCases where profile.availableEquipment.contains(equipment) {
-            let station = on(equipment)
-            switch equipment {
-            case .barbell, .trapBar, .squat, .smithMachine, .legPress:
-                let plates = profile.defaultAvailablePlates
-                    .map { promptText(weight($0.weight, from: profile.preferredWeightUnit)) }
-                    .joined(separator: ", ")
-                lines.append("\(equipment.rawValue): base weight \(promptText(station.baseWeight ?? 0)), plates per side \(plates)")
-            case .dumbbells, .kettlebells:
-                let weights = Self.loadable(on: station, limit: 200)
-                if !weights.isEmpty {
-                    lines.append("\(equipment.rawValue): \(weights.map(promptText).joined(separator: ", "))")
-                }
-            case .cables:
-                let weights = Self.loadable(on: station, limit: 200)
-                if let first = weights.first, let last = weights.last {
-                    lines.append("\(equipment.rawValue): \(weights.count) weights from \(promptText(first)) to \(promptText(last))")
-                }
-            default:
-                continue
-            }
-        }
-        return lines.joined(separator: "\n")
-    }
-
     // MARK: - Read
 
     /// Reads a weight the way it is typed: the locale's decimal separator, tolerating grouping.
@@ -163,7 +125,7 @@ struct EquipmentLoad: Sendable {
 
     // MARK: - Cross-unit input
 
-    /// A value given in another unit (history, agent tools), in `unit`.
+    /// A value given in another unit (history, the Gym Profile's own numbers), in `unit`.
     func weight(_ value: Double, from other: WeightUnit) -> Double {
         WeightUnit.convert(value, from: other, to: unit)
     }
@@ -222,82 +184,6 @@ struct EquipmentLoad: Sendable {
             unit: unit,
             baseWeight: base.map { WeightUnit.convert($0, from: native, to: unit) }
         )
-    }
-
-    // MARK: - Gym Profile unit change
-
-    /// Rewrites every stored equipment number in `profile` into `unit` and sets its
-    /// preferred unit. Converted equipment sizes round to 2.5 lbs or 1.25 kg, so plates and
-    /// stack weights stay sizes a gym really has.
-    static func convertEquipment(in profile: inout GymProfile, to unit: WeightUnit) {
-        let source = profile.preferredWeightUnit
-        guard source != unit else { return }
-
-        func convertWeight(_ weight: Double) -> Double {
-            let converted = WeightUnit.convert(weight, from: source, to: unit)
-            let increment = unit == .kilograms ? 1.25 : 2.5
-            return (converted / increment).rounded() * increment
-        }
-        func convertConfig(_ config: CableMachineConfig) -> CableMachineConfig {
-            var converted = config
-            converted.plateTiers = config.plateTiers.map { tier in
-                var tier = tier
-                tier.plateWeight = convertWeight(tier.plateWeight)
-                return tier
-            }
-            converted.freeWeights = config.freeWeights.map { freeWeight in
-                var freeWeight = freeWeight
-                freeWeight.weight = convertWeight(freeWeight.weight)
-                return freeWeight
-            }
-            return converted
-        }
-        func convertPlates(_ plates: [AvailablePlate]) -> [AvailablePlate] {
-            // A plate set still equal to the source unit's standard set becomes the
-            // target unit's standard set: converting 35 lb plates gives 16.25 kg
-            // plates, which do not exist.
-            if Set(plates) == Set(GymProfile.standardPlates(for: source)) {
-                return GymProfile.standardPlates(for: unit)
-            }
-            return plates.map { AvailablePlate(weight: convertWeight($0.weight), count: $0.count) }
-        }
-        func convertDumbbells(_ weights: Set<Double>) -> Set<Double> {
-            let standard = { (u: WeightUnit) in Set(GymProfile.standardDumbbells(for: u)) }
-            if weights == standard(source) { return standard(unit) }
-            return Set(weights.map { convertWeight($0) })
-        }
-
-        func convertKettlebells(_ weights: [Double]) -> [Double] {
-            // Same rule as dumbbells: a list still equal to the source unit's standard set
-            // becomes the target unit's standard set, since 8 kg does not convert to 17.5 lbs.
-            if Set(weights) == Set(GymProfile.standardKettlebells(for: source)) {
-                return GymProfile.standardKettlebells(for: unit)
-            }
-            return Array(Set(weights.map { convertWeight($0) })).sorted()
-        }
-
-        profile.defaultCableConfig = convertConfig(profile.defaultCableConfig)
-        profile.cableMachineConfigs = profile.cableMachineConfigs.mapValues(convertConfig)
-
-        profile.dumbbellIncrement = convertWeight(profile.dumbbellIncrement)
-        profile.dumbbellMinWeight = convertWeight(profile.dumbbellMinWeight)
-        profile.dumbbellMaxWeight = convertWeight(profile.dumbbellMaxWeight)
-        profile.availableDumbbells = profile.availableDumbbells.map(convertDumbbells)
-
-        profile.availableKettlebells = profile.availableKettlebells.map(convertKettlebells)
-
-        profile.defaultAvailablePlates = convertPlates(profile.defaultAvailablePlates)
-        profile.exercisePlateConfigs = profile.exercisePlateConfigs.mapValues(convertPlates)
-
-        if profile.selectedBarWeight != GymProfile.customBarWeightTag {
-            profile.selectedBarWeight = convertWeight(profile.selectedBarWeight)
-        }
-        if profile.customBarWeight > 0 {
-            profile.customBarWeight = convertWeight(profile.customBarWeight)
-        }
-        profile.exerciseMachineWeights = profile.exerciseMachineWeights.mapValues { convertWeight($0) }
-
-        profile.preferredWeightUnit = unit
     }
 
     // MARK: - Station
@@ -369,6 +255,12 @@ struct EquipmentLoad: Sendable {
             guard rule != nil, weight.isFinite else { return nil }
             return window(around: weight, above: 0).effective
                 .last { $0 < weight - EquipmentLoad.displayTolerance }
+        }
+
+        /// Every loadable weight up to `bound`, ascending. Empty for unconstrained equipment.
+        func weights(upTo bound: Double) -> [Double] {
+            guard let rule, bound.isFinite else { return [] }
+            return rule.totals(upTo: toRule(bound) + 1e-6).map(toUnit)
         }
 
         /// Up to `count` loadable weights around `weight`, ascending, including the nearest.
@@ -475,7 +367,9 @@ struct EquipmentLoad: Sendable {
         }
         switch equipment {
         case .barbell, .squat, .trapBar:
-            return profile.barWeight
+            return profile.selectedBarWeight == GymSettings.customBarWeightTag
+                ? profile.customBarWeight
+                : profile.selectedBarWeight
         case .smithMachine:
             return profile.preferredWeightUnit == .kilograms ? 10 : 20
         default:
@@ -499,15 +393,5 @@ struct EquipmentLoad: Sendable {
         formatter.minimumFractionDigits = minimumPlaces ?? places
         formatter.maximumFractionDigits = places
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
-    }
-
-    /// Loadable weights in ascending order, at most `limit` of them.
-    private static func loadable(on station: Station, limit: Int) -> [Double] {
-        guard station.isConstrained else { return [] }
-        var weights = [station.nearest(to: 0)]
-        while weights.count < limit, let next = station.next(above: weights[weights.count - 1]) {
-            weights.append(next)
-        }
-        return weights
     }
 }

@@ -5,31 +5,22 @@ import SwiftUI
 struct WorkoutView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
-    @Environment(\.equipmentLoad) private var load
-    @State private var isGeneratingWorkout = false
-    @State private var showError = false
-    @State private var errorMessage = ""
-    @State private var showWorkoutSetup = false
+    @State private var showQuickWorkout = false
+    @State private var showPlanSetup = false
+    /// Drives the full-screen workout. Owned here (not derived from the active-workout store)
+    /// so the completion summary can stay up after the workout is saved and cleared.
+    @State private var presentedWorkout: Workout?
 
-    /// Computed binding for active workout navigation
-    private var activeWorkout: Binding<Workout?> {
-        Binding(
-            get: { (dependencies.activeWorkoutManager as? ActiveWorkoutManager)?.activeWorkout },
-            set: { _ in } // Navigation dismissal handled by onComplete/onCancel
-        )
-    }
+    private var planManager: TrainingPlanManager { dependencies.trainingPlanManager }
 
-    /// Convenience accessor for the pending workout
-    private var generatedWorkout: Workout? {
-        get { (dependencies.pendingWorkoutManager as? PendingWorkoutManager)?.pendingWorkout }
+    private var pendingWorkout: Workout? {
+        dependencies.pendingWorkoutManager.pendingWorkout
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                if isGeneratingWorkout {
-                    WorkoutGenerationLoadingView()
-                } else if let workout = generatedWorkout {
+            Group {
+                if let workout = pendingWorkout {
                     WorkoutDetailView(
                         workout: workout,
                         onStartWorkout: { updatedWorkout in
@@ -39,140 +30,116 @@ struct WorkoutView: View {
                             dependencies.pendingWorkoutManager.clearPendingWorkout()
                         },
                         onConvertToNormal: { updatedWorkout in
-                            (dependencies.pendingWorkoutManager as? PendingWorkoutManager)?.pendingWorkout = updatedWorkout
+                            dependencies.pendingWorkoutManager.pendingWorkout = updatedWorkout
                         },
                         onWorkoutUpdated: { updatedWorkout in
-                            (dependencies.pendingWorkoutManager as? PendingWorkoutManager)?.pendingWorkout = updatedWorkout
+                            dependencies.pendingWorkoutManager.pendingWorkout = updatedWorkout
                         }
                     )
+                    .id(workout.id)
                 } else {
-                    VStack(spacing: 30) {
-                        Image(systemName: "figure.strengthtraining.traditional")
-                            .font(.system(size: 80))
-                            .foregroundStyle(.blue)
-
-                        Text("Ready to workout?")
-                            .font(.title)
-                            .fontWeight(.bold)
-
-                        Text("Let your AI generate a personalized workout based on your profile, goals, and recent training")
-                            .font(.body)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal)
-
-                        VStack(spacing: 12) {
-                            // Auto-generate button - LLM decides workout type
-                            Button {
-                                autoGenerateWorkout()
-                            } label: {
-                                HStack {
-                                    Image(systemName: "sparkles")
-                                    Text("Auto Generate")
-                                }
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            if let plan = planManager.plan {
+                                PlanSessionCard(
+                                    plan: plan,
+                                    manager: planManager,
+                                    onPreview: { slot in previewPlanSession(slot) },
+                                    onStartNextMesocycle: {
+                                        planManager.startNextMesocycle(profile: appState.userProfile)
+                                    }
+                                )
+                            } else {
+                                CreatePlanCard { showPlanSetup = true }
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .accessibilityIdentifier("auto_generate_workout_button")
 
-                            // Manual selection button - still AI generated but with options
-                            Button {
-                                showWorkoutSetup = true
-                            } label: {
-                                HStack {
-                                    Image(systemName: "sparkles")
-                                    Text("Generate with Options")
+                            GlassEffectContainer(spacing: 12) {
+                              VStack(spacing: 12) {
+                                Button {
+                                    showQuickWorkout = true
+                                } label: {
+                                    Label("Quick Workout", systemImage: "bolt.fill")
+                                        .frame(maxWidth: .infinity)
                                 }
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .accessibilityIdentifier("choose_workout_type_button")
+                                .buttonStyle(.glass)
+                                .controlSize(.large)
+                                .accessibilityIdentifier("quick_workout_button")
 
-                            // Build your own - no AI, empty workout
-                            Button {
-                                createEmptyWorkout()
-                            } label: {
-                                HStack {
-                                    Image(systemName: "hammer")
-                                    Text("Build Your Own")
+                                Button {
+                                    createEmptyWorkout()
+                                } label: {
+                                    Label("Build Your Own", systemImage: "hammer")
+                                        .frame(maxWidth: .infinity)
                                 }
+                                .buttonStyle(.glass)
+                                .controlSize(.large)
+                                .accessibilityIdentifier("build_your_own_button")
+                              }
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .accessibilityIdentifier("build_your_own_button")
                         }
+                        .padding()
                     }
-                    .padding()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackdrop()
             .navigationTitle("Workout")
-            .fullScreenCover(item: activeWorkout) { workout in
+            .toolbar {
+                if planManager.plan != nil && pendingWorkout == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            TrainingPlanView()
+                        } label: {
+                            Label("Plan", systemImage: "calendar")
+                        }
+                        .accessibilityIdentifier("view_plan_button")
+                    }
+                }
+            }
+            .fullScreenCover(item: $presentedWorkout) { workout in
                 NavigationStack {
-                    ActiveWorkoutView(workout: workout, userProfile: appState.userProfile, history: dependencies.workoutHistory, onComplete: { _ in
-                        _ = dependencies.activeWorkoutManager.completeWorkout()
+                    ActiveWorkoutView(workout: workout, userProfile: appState.userProfile, onComplete: { _ in
                         dependencies.pendingWorkoutManager.clearPendingWorkout()
+                        presentedWorkout = nil
                     }, onCancel: {
                         dependencies.activeWorkoutManager.cancelWorkout()
+                        presentedWorkout = nil
                     })
                 }
             }
-            .sheet(isPresented: $showWorkoutSetup) {
-                WorkoutSetupView(
-                    isGenerating: $isGeneratingWorkout,
-                    onGenerate: { workoutType, notes, isDeload, options in
-                        generateWorkout(workoutType: workoutType, notes: notes, isDeload: isDeload, options: options)
-                    }
-                )
+            .sheet(isPresented: $showQuickWorkout) {
+                QuickWorkoutSheet { focus, minutes, isDeload in
+                    let workout = planManager.quickWorkout(
+                        focus: focus,
+                        minutes: minutes,
+                        isDeload: isDeload,
+                        profile: appState.userProfile
+                    )
+                    dependencies.pendingWorkoutManager.pendingWorkout = workout
+                }
                 .environment(appState)
             }
-            .alert("Error", isPresented: $showError) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(errorMessage)
+            .sheet(isPresented: $showPlanSetup) {
+                PlanSetupView()
+                    .environment(appState)
+                    .environment(dependencies)
+            }
+            .onAppear {
+                if presentedWorkout == nil, let active = dependencies.activeWorkoutManager.activeWorkout {
+                    presentedWorkout = active
+                }
             }
         }
     }
 
     private func startWorkout(_ workout: Workout) {
         dependencies.activeWorkoutManager.startWorkout(workout)
+        presentedWorkout = dependencies.activeWorkoutManager.activeWorkout ?? workout
     }
 
-    /// Auto-generate a workout - LLM decides the type based on split and history
-    private func autoGenerateWorkout() {
-        generate(.lifterDecides)
-    }
-
-    private func generateWorkout(workoutType: WorkoutType, notes: String, isDeload: Bool = false, options: WorkoutGenerationOptions = WorkoutGenerationOptions()) {
-        generate(.type(workoutType, notes: notes, isDeload: isDeload, techniques: options))
-    }
-
-    private func generate(_ request: WorkoutRequest) {
-        isGeneratingWorkout = true
-
-        let workoutAI = dependencies.workoutAI
-        let pendingManager = dependencies.pendingWorkoutManager
-
-        Task {
-            do {
-                let workout = try await workoutAI.generateWorkout(request)
-
-                await MainActor.run {
-                    (pendingManager as? PendingWorkoutManager)?.pendingWorkout = workout
-                    isGeneratingWorkout = false
-                    showWorkoutSetup = false
-                }
-            } catch is CancellationError {
-                await MainActor.run {
-                    isGeneratingWorkout = false
-                }
-            } catch {
-                await MainActor.run {
-                    errorMessage = error.localizedDescription
-                    showError = true
-                    isGeneratingWorkout = false
-                }
-            }
-        }
+    private func previewPlanSession(_ slot: SessionSlot) {
+        guard let workout = planManager.workout(for: slot) else { return }
+        dependencies.pendingWorkoutManager.pendingWorkout = workout
     }
 
     private func createEmptyWorkout() {
@@ -180,8 +147,151 @@ struct WorkoutView: View {
             name: "Custom Workout",
             exercises: [],
             notes: "",
-            weightUnit: load.unit
+            weightUnit: dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
         )
-        (dependencies.pendingWorkoutManager as? PendingWorkoutManager)?.pendingWorkout = workout
+        dependencies.pendingWorkoutManager.pendingWorkout = workout
+    }
+}
+
+// MARK: - Plan Cards
+
+private struct CreatePlanCard: View {
+    let onCreate: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "calendar.badge.plus")
+                .font(.system(size: 56))
+                .foregroundStyle(.blue)
+                .accessibilityHidden(true)
+            Text("Start a Training Plan")
+                .font(.title2.bold())
+            Text("Get a multi-week plan that starts at a manageable volume, adds sets and effort each week, and ends with a deload, using evidence-based hypertrophy guidelines.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button(action: onCreate) {
+                Label("Create Plan", systemImage: "sparkles.rectangle.stack")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .accessibilityIdentifier("create_plan_button")
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .cardSurface(fill: .solidCardFill)
+    }
+}
+
+private struct PlanSessionCard: View {
+    let plan: TrainingPlan
+    let manager: TrainingPlanManager
+    let onPreview: (SessionSlot) -> Void
+    let onStartNextMesocycle: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let slot = manager.nextSlot, let session = plan.session(day: slot.day) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(plan.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(plan.isDeload(week: slot.week) ? "Deload Week" : "Week \(slot.week + 1) of \(plan.accumulationWeeks)")
+                            .font(.headline)
+                    }
+                    Spacer()
+                    if let rir = plan.targetRIR(week: slot.week) {
+                        Text("\(rir) RIR")
+                            .font(.subheadline.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.orange.opacity(0.15))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                            .accessibilityLabel("Target \(rir) \(rir == 1 ? "rep" : "reps") in reserve")
+                    } else {
+                        Text("Recovery")
+                            .font(.subheadline.weight(.bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.green.opacity(0.15))
+                            .foregroundStyle(.green)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(session.focus.name, systemImage: session.focus.icon)
+                        .font(.title2.bold())
+                    Text("Session \(slot.day + 1) of \(plan.daysPerWeek) · \(session.exercises.count) exercises")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(session.exercises.map(\.exercise.name).joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+
+                if let fatigue = manager.fatigue, fatigue.recommendsDeload, !plan.isDeload(week: slot.week) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Performance is dropping on several muscles", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Text("Fatigue is outpacing recovery. Deloading now usually beats pushing through.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Deload Now") { manager.deloadNow() }
+                            .buttonStyle(.glass)
+                            .tint(.orange)
+                            .accessibilityIdentifier("deload_now_button")
+                    }
+                    .padding(12)
+                    .background(Color.orange.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                }
+
+                Button {
+                    onPreview(slot)
+                } label: {
+                    Label("Start Today's Session", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .accessibilityIdentifier("start_plan_session_button")
+
+                Button("Skip This Session") {
+                    manager.skip(slot)
+                }
+                .font(.footnote)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("skip_plan_session_button")
+            } else {
+                VStack(spacing: 12) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 48))
+                        .foregroundStyle(.green)
+                        .accessibilityHidden(true)
+                    Text("\(plan.name) Complete")
+                        .font(.title2.bold())
+                    Text("Deload done. The next mesocycle starts back at minimum effective volume with rotated exercises.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button(action: onStartNextMesocycle) {
+                        Label("Start Next Mesocycle", systemImage: "arrow.clockwise")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("start_next_mesocycle_button")
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding()
+        .cardSurface(fill: .solidCardFill)
     }
 }

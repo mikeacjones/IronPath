@@ -2,34 +2,30 @@ import SwiftUI
 
 // MARK: - Kettlebell Configuration View
 
-/// Edits the active Gym Profile's kettlebell weights. Each edit is saved as it is made.
+/// Edits the active Gym Profile's kettlebell weights, in the profile's own unit.
+/// Each edit is saved as it is made.
 struct KettlebellConfigurationView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(GymProfiles.self) private var gymProfiles
+    @State private var settings = GymSettings.shared
 
     @State private var editor: KettlebellListEditor
-    @State private var newWeight: Double?
+    @State private var newWeightText = ""
     @State private var rejection: KettlebellListEditor.Rejection?
 
-    init(profile: GymProfile) {
+    init() {
+        let settings = GymSettings.shared
         _editor = State(initialValue: KettlebellListEditor(
-            configured: profile.availableKettlebells,
-            unit: profile.preferredWeightUnit
+            configured: settings.availableKettlebells,
+            unit: settings.preferredWeightUnit
         ))
     }
 
     var body: some View {
-        content
-            // Weights here are in the profile's unit, not the active workout's.
-            .equipmentLoad(editing: gymProfiles.active, unit: editor.unit)
-    }
-
-    private var content: some View {
         NavigationStack {
             Form {
                 Section {
                     ForEach(editor.weights, id: \.self) { weight in
-                        WeightText(weight)
+                        Text(WeightConverter.format(weight, unit: editor.unit))
                     }
                     .onDelete { indexSet in
                         for weight in indexSet.map({ editor.weights[$0] }) {
@@ -45,7 +41,8 @@ struct KettlebellConfigurationView: View {
 
                 Section {
                     HStack {
-                        WeightField($newWeight, placeholder: editor.unit.abbreviation)
+                        TextField(editor.unit.abbreviation, text: $newWeightText)
+                            .keyboardType(.decimalPad)
                             .accessibilityIdentifier("kettlebell_add_field")
 
                         Button {
@@ -56,7 +53,7 @@ struct KettlebellConfigurationView: View {
                                 .foregroundStyle(.green)
                         }
                         .buttonStyle(.plain)
-                        .disabled(newWeight == nil)
+                        .disabled(newWeightText.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("kettlebell_add_button")
                         .accessibilityLabel("Add kettlebell")
                     }
@@ -87,15 +84,16 @@ struct KettlebellConfigurationView: View {
     }
 
     private func add() {
-        rejection = editor.add(newWeight)
+        // Text that is not a number is refused the same way as a weight of zero.
+        rejection = editor.add(WeightConverter.parse(newWeightText))
         if rejection == nil {
-            newWeight = nil
+            newWeightText = ""
             save()
         }
     }
 
     private func save() {
-        gymProfiles.active.availableKettlebells = editor.profileValue
+        settings.availableKettlebells = editor.profileValue
     }
 
     private static func message(for rejection: KettlebellListEditor.Rejection) -> String {

@@ -4,11 +4,15 @@ import SwiftUI
 
 struct GymEquipmentSettingsView: View {
     @Environment(\.dismiss) var dismiss
-    @Environment(\.equipmentLoad) private var load
-    @Environment(GymProfiles.self) private var gymProfiles
+    @Environment(DependencyContainer.self) private var dependencies
+    @State private var settings = GymSettings.shared
     @State private var showingDefaultCableEditor = false
     @State private var showingDumbbellConfig = false
     @State private var showingKettlebellConfig = false
+
+    private var weightUnit: WeightUnit {
+        dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
+    }
 
     var body: some View {
         NavigationStack {
@@ -21,7 +25,7 @@ struct GymEquipmentSettingsView: View {
                             VStack(alignment: .leading) {
                                 Text("Default Cable Machine")
                                     .foregroundStyle(.primary)
-                                Text(gymProfiles.active.defaultCableConfig.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
+                                Text(settings.defaultCableConfig.stackDescription(unit: weightUnit))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -31,13 +35,13 @@ struct GymEquipmentSettingsView: View {
                         }
                     }
 
-                    if !gymProfiles.active.cableMachineConfigs.isEmpty {
-                        ForEach(Array(gymProfiles.active.cableMachineConfigs.keys.sorted()), id: \.self) { exercise in
-                            if let config = gymProfiles.active.cableMachineConfigs[exercise] {
+                    if !settings.cableMachineConfigs.isEmpty {
+                        ForEach(Array(settings.cableMachineConfigs.keys.sorted()), id: \.self) { exercise in
+                            if let config = settings.cableMachineConfigs[exercise] {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(exercise)
-                                        Text(config.stackDescription(unit: load.unit, formatWeight: { load.text($0, showingUnit: false) }))
+                                        Text(config.stackDescription(unit: weightUnit))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -49,12 +53,10 @@ struct GymEquipmentSettingsView: View {
                             }
                         }
                         .onDelete { indexSet in
-                            var profile = gymProfiles.active
-                            let keys = Array(profile.cableMachineConfigs.keys.sorted())
+                            let keys = Array(settings.cableMachineConfigs.keys.sorted())
                             for index in indexSet {
-                                profile.cableMachineConfigs.removeValue(forKey: keys[index])
+                                settings.cableMachineConfigs.removeValue(forKey: keys[index])
                             }
-                            gymProfiles.active = profile
                         }
                     }
                 } header: {
@@ -86,7 +88,7 @@ struct GymEquipmentSettingsView: View {
                     Text("Configure the dumbbell weights available at your gym. You can select specific weights or use a range.")
                 }
 
-                if gymProfiles.active.availableEquipment.contains(.kettlebells) {
+                if dependencies.gymProfileManager.activeProfile?.availableEquipment.contains(.kettlebells) == true {
                     Section {
                         Button {
                             showingKettlebellConfig = true
@@ -113,7 +115,7 @@ struct GymEquipmentSettingsView: View {
                 }
 
                 Section {
-                    Text("These settings are sent to your AI when generating workouts to ensure only achievable weights are suggested.")
+                    Text("Plans and suggestions round to the weights you can actually load with this equipment.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -129,41 +131,45 @@ struct GymEquipmentSettingsView: View {
             }
             .sheet(isPresented: $showingDefaultCableEditor) {
                 CableMachineConfigEditor(
-                    config: gymProfiles.active.defaultCableConfig,
+                    config: settings.defaultCableConfig,
                     title: "Default Cable Machine",
                     onSave: { newConfig in
-                        gymProfiles.active.defaultCableConfig = newConfig
+                        settings.defaultCableConfig = newConfig
                     }
                 )
             }
             .sheet(isPresented: $showingDumbbellConfig) {
-                DumbbellConfigurationView(profile: gymProfiles.active)
+                DumbbellConfigurationView()
             }
             .sheet(isPresented: $showingKettlebellConfig) {
-                KettlebellConfigurationView(profile: gymProfiles.active)
+                KettlebellConfigurationView()
             }
         }
     }
 
     private var kettlebellSummary: String {
-        let profile = gymProfiles.active
-        let weights = KettlebellListEditor(configured: profile.availableKettlebells, unit: profile.preferredWeightUnit).weights
-        let text = weights.map { load.text($0, showingUnit: false) }.joined(separator: ", ")
-        let prefix = profile.availableKettlebells?.isEmpty == false ? "" : "Standard: "
-        return "\(prefix)\(text) \(load.unit.abbreviation)"
+        let weights = KettlebellListEditor(configured: settings.availableKettlebells, unit: weightUnit).weights
+        let text = weights.map { formatWeight($0) }.joined(separator: ", ")
+        let prefix = settings.availableKettlebells?.isEmpty == false ? "" : "Standard: "
+        return "\(prefix)\(text) \(weightUnit.abbreviation)"
     }
 
     private var dumbbellSummary: String {
-        if let dumbbells = gymProfiles.active.availableDumbbells {
+        let unit = weightUnit.abbreviation
+        if let dumbbells = settings.availableDumbbells {
             let sorted = dumbbells.sorted()
             if sorted.count <= 5 {
-                return sorted.map { load.text($0, showingUnit: false) }.joined(separator: ", ") + " \(load.unit.abbreviation)"
+                return sorted.map { formatWeight($0) }.joined(separator: ", ") + " \(unit)"
             } else {
-                return "\(sorted.count) weights: \(load.text(sorted.first ?? 0, showingUnit: false))-\(load.text(sorted.last ?? 0)))"
+                return "\(sorted.count) weights: \(formatWeight(sorted.first ?? 0))-\(formatWeight(sorted.last ?? 0)) \(unit)"
             }
         } else {
-            return "\(load.text(gymProfiles.active.dumbbellMinWeight, showingUnit: false))-\(load.text(gymProfiles.active.dumbbellMaxWeight)) (\(load.text(gymProfiles.active.dumbbellIncrement)) increments)"
+            return "\(formatWeight(settings.dumbbellMinWeight))-\(formatWeight(settings.dumbbellMaxWeight)) \(unit) (\(formatWeight(settings.dumbbellIncrement)) \(unit) increments)"
         }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: settings.preferredWeightUnit, includeUnit: false)
     }
 }
 

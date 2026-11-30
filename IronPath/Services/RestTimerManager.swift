@@ -45,15 +45,15 @@ final class RestTimerManager {
     private var endTime: Date?
     private var timer: Timer?
     private var notificationObserver: NSObjectProtocol?
+    private var hasRequestedNotificationPermission = false
 
     private init() {
         // Restore user's preferred group rest duration if available
-        let savedGroupDuration = UserDefaults.standard.double(forKey: userGroupRestDurationKey)
+        let savedGroupDuration = AppEnvironment.defaults.double(forKey: userGroupRestDurationKey)
         if savedGroupDuration > 0 {
             userGroupRestDuration = savedGroupDuration
         }
 
-        requestNotificationPermission()
         setupAppLifecycleObservers()
         restoreTimerState()
     }
@@ -100,7 +100,7 @@ final class RestTimerManager {
         // Persist state for app restart recovery
         persistTimerState()
 
-        // Schedule local notification for when timer completes
+        requestNotificationPermissionIfNeeded()
         scheduleCompletionNotification(in: duration)
 
         startDisplayTimer()
@@ -132,6 +132,7 @@ final class RestTimerManager {
         // Persist state for app restart recovery
         persistTimerState()
 
+        requestNotificationPermissionIfNeeded()
         scheduleGroupCompletionNotification(in: effectiveDuration, groupType: groupType)
         startDisplayTimer()
     }
@@ -144,15 +145,11 @@ final class RestTimerManager {
         // For group timers, save user's preferred duration for subsequent rounds
         if isGroupTimer {
             userGroupRestDuration = totalDuration
-            UserDefaults.standard.set(totalDuration, forKey: userGroupRestDurationKey)
+            AppEnvironment.defaults.set(totalDuration, forKey: userGroupRestDurationKey)
         }
 
-        // Persist updated state
         persistTimerState()
-
-        // Reschedule notification
-        cancelScheduledNotification()
-        scheduleCompletionNotification(in: remainingTime)
+        rescheduleNotification(in: remainingTime)
     }
 
     /// Set the rest time to a specific duration
@@ -169,7 +166,7 @@ final class RestTimerManager {
         // For group timers, save user's preferred duration for subsequent rounds
         if isGroupTimer {
             userGroupRestDuration = newDuration
-            UserDefaults.standard.set(newDuration, forKey: userGroupRestDurationKey)
+            AppEnvironment.defaults.set(newDuration, forKey: userGroupRestDurationKey)
         }
 
         // If we've already rested longer than the new duration, keep at least 5 seconds
@@ -178,20 +175,16 @@ final class RestTimerManager {
         // Update end time based on new remaining time
         endTime = Date().addingTimeInterval(newRemainingTime)
 
-        // Persist updated state
         persistTimerState()
-
-        // Reschedule notification
-        cancelScheduledNotification()
-        scheduleCompletionNotification(in: newRemainingTime)
+        rescheduleNotification(in: newRemainingTime)
     }
 
     func skipTimer() {
-        cancelScheduledNotification()
         stopTimer()
     }
 
     func stopTimer() {
+        cancelScheduledNotification()
         timer?.invalidate()
         timer = nil
         endTime = nil
@@ -205,14 +198,14 @@ final class RestTimerManager {
     /// Clear user's group rest duration preference (call when workout ends)
     func clearGroupRestPreference() {
         userGroupRestDuration = nil
-        UserDefaults.standard.removeObject(forKey: userGroupRestDurationKey)
+        AppEnvironment.defaults.removeObject(forKey: userGroupRestDurationKey)
     }
 
     // MARK: - Persistence
 
     /// Save timer state to UserDefaults for restoration after app restart
     private func persistTimerState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
 
         if let endTime = endTime {
             defaults.set(endTime.timeIntervalSince1970, forKey: endTimeKey)
@@ -231,7 +224,7 @@ final class RestTimerManager {
 
     /// Clear persisted timer state
     private func clearPersistedState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
         defaults.removeObject(forKey: endTimeKey)
         defaults.removeObject(forKey: totalDurationKey)
         defaults.removeObject(forKey: exerciseNameKey)
@@ -243,20 +236,18 @@ final class RestTimerManager {
 
     /// Restore timer state from UserDefaults after app restart
     private func restoreTimerState() {
-        let defaults = UserDefaults.standard
+        let defaults = AppEnvironment.defaults
 
         let endTimeInterval = defaults.double(forKey: endTimeKey)
         guard endTimeInterval > 0 else { return }
 
         let restoredEndTime = Date(timeIntervalSince1970: endTimeInterval)
 
-        // Check if timer has already expired
+        // Expired while the app was closed: the system notification already alerted, so
+        // only show the banner briefly.
         if restoredEndTime.timeIntervalSinceNow <= 0 {
-            // Timer expired while app was closed - show completion banner briefly
             clearPersistedState()
             showCompletionBanner = true
-            // Play sound for expired timer
-            playCompletionSound()
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(3))
                 self?.showCompletionBanner = false
@@ -283,7 +274,8 @@ final class RestTimerManager {
     /// Start the display timer that updates the UI
     private func startDisplayTimer() {
         timer?.invalidate()
-        let newTimer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+        // Half-second ticks keep the m:ss display accurate without re-rendering 10x a second.
+        let newTimer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -298,17 +290,19 @@ final class RestTimerManager {
                 }
             }
         }
+        newTimer.tolerance = 0.1
         // Add to common run loop modes so timer continues during sheet presentations and scrolling
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
     }
 
-    private func timerCompleted() {
+    private func timerCompleted(playSound: Bool = true) {
         stopTimer()
         showCompletionBanner = true
 
-        // Play sound even when app is in foreground
-        playCompletionSound()
+        if playSound {
+            playCompletionSound()
+        }
 
         // Auto-hide banner after 5 seconds
         Task { @MainActor [weak self] in
@@ -341,9 +335,9 @@ final class RestTimerManager {
     private func handleAppForeground() {
         guard isActive else { return }
 
-        // Check if timer already completed while backgrounded
+        // Finished while backgrounded: the system notification already played its sound.
         if remainingTime <= 0 {
-            timerCompleted()
+            timerCompleted(playSound: false)
         } else {
             // Restart display timer to continue updating UI
             startDisplayTimer()
@@ -352,8 +346,20 @@ final class RestTimerManager {
 
     // MARK: - Notifications
 
-    private func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    /// Asked on first use so the prompt has context, rather than at launch.
+    private func requestNotificationPermissionIfNeeded() {
+        guard !hasRequestedNotificationPermission, !AppEnvironment.usesEphemeralStorage else { return }
+        hasRequestedNotificationPermission = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    private func rescheduleNotification(in seconds: TimeInterval) {
+        cancelScheduledNotification()
+        if isGroupTimer, let groupType {
+            scheduleGroupCompletionNotification(in: seconds, groupType: groupType)
+        } else {
+            scheduleCompletionNotification(in: seconds)
+        }
     }
 
     private func scheduleCompletionNotification(in seconds: TimeInterval) {

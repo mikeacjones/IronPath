@@ -6,11 +6,11 @@ import OSLog
 /// Displays a summary of the completed workout with stats, PRs, and Apple Health export
 struct WorkoutCompletionSummaryView: View {
     let workout: Workout
+    var unlogged: UnloggedWork = .none
     let userProfile: UserProfile?
     let onDismiss: () -> Void
 
     @Environment(DependencyContainer.self) private var dependencies
-    @Environment(WorkoutHistory.self) private var history
 
     @State private var estimatedCalories: Int?
     @State private var isEstimatingCalories = false
@@ -19,37 +19,14 @@ struct WorkoutCompletionSummaryView: View {
     @State private var exportError: String?
     @State private var showExportError = false
     @State private var healthKitAuthorized = false
-    @State private var workoutPRs: [PersonalRecord] = []
-    @State private var aiSummary: String?
-    @State private var isGeneratingAISummary = false
+    @State private var workoutPRs: [WorkoutPR] = []
+    @State private var summary: String?
 
     var body: some View {
-        summary
-            .equipmentLoad(showing: workout)
-    }
-
-    private var summary: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     SummarySuccessHeader(workoutName: workout.name)
-
-                    // Workout History refuses writes when the stored history can't be read,
-                    // so it is never overwritten. Say so instead of implying the save worked.
-                    if !history.workouts.contains(where: { $0.id == workout.id }) {
-                        Label(
-                            "This workout couldn't be saved: your saved workout history couldn't be read. Your existing history was left untouched.",
-                            systemImage: "exclamationmark.triangle.fill"
-                        )
-                        .font(.subheadline)
-                        .foregroundStyle(.orange)
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange.opacity(0.1))
-                        .cornerRadius(12)
-                        .padding(.horizontal)
-                        .accessibilityIdentifier("workout_not_saved_warning")
-                    }
 
                     SummaryStatsGrid(
                         workout: workout,
@@ -61,15 +38,15 @@ struct WorkoutCompletionSummaryView: View {
                         DeloadBadge()
                     }
 
-                    if dependencies.appSettings.showAIWorkoutSummary {
-                        AISummarySection(
-                            aiSummary: aiSummary,
-                            isGeneratingAISummary: isGeneratingAISummary
-                        )
+                    if dependencies.appSettings.showWorkoutSummary, let summary {
+                        WorkoutSummarySection(summary: summary)
                     }
 
                     if !workoutPRs.isEmpty {
-                        PersonalRecordsSection(workoutPRs: workoutPRs)
+                        PersonalRecordsSection(
+                            workoutPRs: workoutPRs,
+                            weightUnit: workout.weightUnit
+                        )
                     }
 
                     AppleHealthExportSection(
@@ -98,42 +75,41 @@ struct WorkoutCompletionSummaryView: View {
             }
             .task {
                 detectPRs()
-                async let caloriesTask: () = estimateCalories()
-                async let summaryTask: () = generateAISummary()
-                _ = await (caloriesTask, summaryTask)
+                estimateCalories()
+                buildSummary()
             }
         }
     }
 
     private func detectPRs() {
-        workoutPRs = history.personalRecords(setBy: workout)
+        workoutPRs = dependencies.workoutDataManager.detectWorkoutPRs(in: workout)
     }
 
-    private func estimateCalories() async {
-        isEstimatingCalories = true
-
-        let calories = await dependencies.workoutAI.estimatedCalories(for: workout)
-
+    private func estimateCalories() {
+        let calories = workout.estimatedCalories
+            ?? WorkoutInsights.estimatedCalories(for: workout, bodyweightKg: userProfile?.bodyweightKg)
         estimatedCalories = calories
-        isEstimatingCalories = false
-
-        // Save calories to the workout for history display
-        saveCaloriesToWorkout(calories)
+        if workout.estimatedCalories == nil {
+            var updatedWorkout = workout
+            updatedWorkout.estimatedCalories = calories
+            dependencies.workoutDataManager.updateWorkout(updatedWorkout)
+        }
     }
 
-    private func saveCaloriesToWorkout(_ calories: Int) {
-        var updatedWorkout = workout
-        updatedWorkout.estimatedCalories = calories
-        history.update(updatedWorkout)
+    private func buildSummary() {
+        let previous = dependencies.workoutDataManager.getWorkoutHistory().last { candidate in
+            candidate.id != workout.id
+                && candidate.isCompleted
+                && !candidate.isDeload
+                && candidate.historyDate < workout.historyDate
+                && Self.baseName(candidate.name) == Self.baseName(workout.name)
+        }
+        summary = WorkoutInsights.summary(for: workout, prs: workoutPRs, previous: previous, unlogged: unlogged)
     }
 
-    private func generateAISummary() async {
-        isGeneratingAISummary = true
-
-        let summary = await dependencies.workoutAI.summary(of: workout, personalRecords: workoutPRs)
-
-        aiSummary = summary
-        isGeneratingAISummary = false
+    /// Plan sessions are named "Upper A · Week 2"; compare on the session part only.
+    private static func baseName(_ name: String) -> String {
+        name.components(separatedBy: " · ").first ?? name
     }
 
     private func exportToHealth() {

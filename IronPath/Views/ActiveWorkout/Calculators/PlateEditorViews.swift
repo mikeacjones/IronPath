@@ -5,19 +5,24 @@ import SwiftUI
 struct AvailablePlatesEditor: View {
     let exerciseName: String
 
+    private let gymSettings: GymSettingsProviding
+
     @Environment(\.dismiss) var dismiss
-    @Environment(GymProfiles.self) private var gymProfiles
-    @Environment(\.equipmentLoad) private var load
-    @State private var newPlateWeight: Double?
+    @State private var newPlateWeight: String = ""
     @State private var newPlateCount: String = ""
     @State private var localPlates: [AvailablePlate] = []
 
+    init(exerciseName: String, gymSettings: GymSettingsProviding? = nil) {
+        self.exerciseName = exerciseName
+        self.gymSettings = gymSettings ?? GymSettings.shared
+    }
+
     private var weightUnit: WeightUnit {
-        load.unit
+        gymSettings.preferredWeightUnit
     }
 
     private var hasCustomConfig: Bool {
-        gymProfiles.active[exercise: exerciseName].plates != nil
+        gymSettings.hasCustomPlateConfig(for: exerciseName)
     }
 
     var body: some View {
@@ -38,7 +43,7 @@ struct AvailablePlatesEditor: View {
                 }
             }
             .onAppear {
-                localPlates = gymProfiles.active.plates(for: exerciseName)
+                localPlates = gymSettings.availablePlates(for: exerciseName)
             }
         }
     }
@@ -67,6 +72,7 @@ struct AvailablePlatesEditor: View {
             ForEach(Array(localPlates.enumerated()), id: \.element.weight) { index, _ in
                 PlateRowEditor(
                     plate: $localPlates[index],
+                    weightUnit: weightUnit,
                     onUpdate: saveChanges
                 )
             }
@@ -84,10 +90,11 @@ struct AvailablePlatesEditor: View {
     private var addPlateSection: some View {
         Section {
             HStack {
-                WeightField($newPlateWeight)
+                TextField("Weight", text: $newPlateWeight)
+                    .keyboardType(.decimalPad)
                     .frame(width: 80)
 
-                Text(weightUnit.abbreviation)
+                Text(gymSettings.preferredWeightUnit.abbreviation)
                     .foregroundStyle(.secondary)
 
                 Spacer()
@@ -107,7 +114,7 @@ struct AvailablePlatesEditor: View {
                         .font(.title2)
                         .foregroundStyle(.green)
                 }
-                .disabled(newPlateWeight == nil)
+                .disabled(newPlateWeight.isEmpty)
             }
         } header: {
             Text("Add Plate")
@@ -120,24 +127,28 @@ struct AvailablePlatesEditor: View {
         Section {
             if hasCustomConfig {
                 Button("Use Default Plates") {
-                    gymProfiles.active[exercise: exerciseName].plates = nil
-                    localPlates = gymProfiles.active.defaultAvailablePlates
+                    gymSettings.resetPlateConfig(for: exerciseName)
+                    localPlates = gymSettings.defaultAvailablePlates
                 }
                 .foregroundStyle(.blue)
             }
 
             Button("Reset to Standard Plates") {
-                localPlates = GymProfile.standardPlates(for: weightUnit)
+                localPlates = GymSettings.standardPlatesForUnit(weightUnit)
                 saveChanges()
             }
             .foregroundStyle(.orange)
         } footer: {
-            Text("Standard: \(GymProfile.standardPlates(for: weightUnit).map { load.text($0.weight, showingUnit: false) }.joined(separator: ", ")) \(weightUnit.abbreviation) (unlimited)")
+            if weightUnit == .kilograms {
+                Text("Standard: 20, 15, 10, 5, 2.5, 1.25 kg (unlimited)")
+            } else {
+                Text("Standard: 45, 35, 25, 10, 5, 2.5 lbs (unlimited)")
+            }
         }
     }
 
     private func addPlate() {
-        guard let weight = newPlateWeight, weight > 0 else { return }
+        guard let weight = WeightConverter.parse(newPlateWeight), weight > 0 else { return }
 
         let count = Int(newPlateCount) ?? 0
 
@@ -148,12 +159,12 @@ struct AvailablePlatesEditor: View {
             localPlates.sort { $0.weight > $1.weight }
         }
         saveChanges()
-        newPlateWeight = nil
+        newPlateWeight = ""
         newPlateCount = ""
     }
 
     private func saveChanges() {
-        gymProfiles.active[exercise: exerciseName].plates = localPlates
+        gymSettings.setAvailablePlates(localPlates, for: exerciseName)
     }
 }
 
@@ -161,6 +172,7 @@ struct AvailablePlatesEditor: View {
 
 struct PlateRowEditor: View {
     @Binding var plate: AvailablePlate
+    let weightUnit: WeightUnit
     let onUpdate: () -> Void
 
     @State private var countText: String = ""
@@ -169,7 +181,7 @@ struct PlateRowEditor: View {
     var body: some View {
         HStack {
             PlateVisual(weight: plate.weight)
-            WeightText(plate.weight)
+            Text("\(formatWeight(plate.weight)) \(weightUnit.abbreviation)")
                 .fontWeight(.medium)
 
             Spacer()
@@ -183,8 +195,8 @@ struct PlateRowEditor: View {
                 .frame(width: 50)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color(.systemGray6))
-                .cornerRadius(6)
+                .background(Color.cardFill)
+                .clipShape(.rect(cornerRadius: 8))
                 .focused($isFocused)
                 .onChange(of: isFocused) { _, focused in
                     if !focused {
@@ -200,6 +212,10 @@ struct PlateRowEditor: View {
         .onAppear {
             countText = plate.count > 0 ? String(plate.count) : ""
         }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }
 
@@ -238,11 +254,11 @@ struct PlateVisual: View {
     }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(plateColor)
             .frame(width: 12, height: plateHeight)
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(Color.black.opacity(0.3), lineWidth: 1)
             )
     }

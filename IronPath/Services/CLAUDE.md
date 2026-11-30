@@ -5,26 +5,23 @@
 | File | What | When to read |
 | ---- | ---- | ------------ |
 | `DependencyContainer.swift` | Central DI container for all services | Adding new services, understanding DI |
+| `WorkoutDataManager.swift` | Workout history (one synced record per workout, cached reads), PR detection, export | Saving/loading workouts, history queries, PRs |
 | `RestTimerManager.swift` | Global rest timer with timerTick heartbeat | Rest timer functionality, timer UI |
 | `ActiveWorkoutManager.swift` | In-progress workout state persistence | Workout session recovery |
-| `PendingWorkoutManager.swift` | Generated workout before starting | Workout generation flow |
+| `PendingWorkoutManager.swift` | Built workout that hasn't been started yet | Workout start flow |
 | `EquipmentManager.swift` | Equipment catalog (standard + custom) | Adding equipment types |
 | `ExercisePreferenceManager.swift` | User exercise preferences | Exercise customization |
 | `CustomEquipmentStore.swift` | Custom equipment persistence | Custom equipment CRUD |
 | `CustomExerciseStore.swift` | Custom exercise persistence | Custom exercise CRUD |
-| `ExerciseSimilarityService.swift` | Find similar exercises | Exercise replacement suggestions |
+| `ExerciseSimilarityService.swift` | Find similar exercises | Exercise swap suggestions |
 | `ExerciseSimilarityCalculator.swift` | Similarity scoring logic | Tuning similarity algorithm |
 | `ExerciseTimerManager.swift` | Timed exercise countdown | Timed set functionality |
-| `CloudSyncManager.swift` | iCloud sync | Sync issues, CloudKit |
-| `WorkoutHistoryDocument.swift` | WorkoutHistoryDocument (workouts, deletions, clearedAt), WorkoutHistoryMerge (pure merge rules), WorkoutHistoryLocalStore (UserDefaults key and migration from the old array) | Changing what Workout History syncs, merge rules, local storage format |
-| `WorkoutHistorySyncQueue.swift` | WorkoutHistoryRemote seam and the serial, coalescing fetch-merge-save queue with conflict retries | Upload or restore behaviour, CloudKit conflicts |
-| `HealthKitManager.swift` | HealthKit integration | Health data, calorie tracking |
+| `HealthKitManager.swift` | Write-only HealthKit workout export | Apple Health integration |
 | `AppSettings.swift` | User app preferences | App-wide settings |
 
 ## Subdirectories
 
 | Directory | What | When to read |
 | --------- | ---- | ------------ |
-| `AgentRun/` | Workout generation loop over a model transport (WorkoutAI) | Agent Run behavior, provider wire formats |
-| `AIProviders/` | AI providers (Claude, OpenAI), agent tools and prompts | AI features, prompt engineering |
-| `Import/` | Workout import from external sources | Import feature |
+| `Import/` | Workout import from external sources (FitBod CSV) | Import feature |
+| `Watch/` | Apple Watch sync: publishes today's session, saves workouts finished on the watch | Watch companion behavior on the phone side |

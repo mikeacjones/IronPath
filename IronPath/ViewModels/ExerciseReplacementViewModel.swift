@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - Exercise Replacement ViewModel
 
-/// ViewModel for managing exercise replacement flow
-/// Handles similarity-based suggestions, AI replacement, and quick replacement
+/// Exercise swaps ranked by similarity (muscles, movement pattern, equipment), limited to
+/// equipment in the active gym and excluding blocked exercises.
 @Observable
 @MainActor
 final class ExerciseReplacementViewModel {
@@ -14,26 +14,17 @@ final class ExerciseReplacementViewModel {
     /// The exercise being replaced
     var exerciseToReplace: WorkoutExercise?
 
-    /// Notes describing why replacement is needed (for AI)
-    var replacementNotes: String = ""
+    /// Free-text filter over all candidate exercises
+    var searchText: String = ""
 
-    /// Whether an AI replacement request is in progress
-    var isLoading: Bool = false
-
-    /// Error message if replacement fails
-    var error: String?
-
-    /// Whether to show the error alert
-    var showError: Bool = false
-
-    /// Cached similarity suggestions
     private(set) var similaritySuggestions: [(Exercise, Double)] = []
 
     // MARK: - Dependencies
 
-    private let workoutAI: WorkoutAI
     private let similarityService: ExerciseSimilarityServicing
-    private let gymProfiles: GymProfiles
+    private let gymProfileManager: GymProfileManaging
+    private let preferenceProvider: @MainActor (String) -> ExerciseSuggestionPreference
+    private let loadSuggestion: @MainActor (Exercise) -> LoadPrescription?
     private let exerciseCountProvider: @MainActor () -> Int
     private var userProfile: UserProfile?
 
@@ -42,7 +33,6 @@ final class ExerciseReplacementViewModel {
     /// Current workout exercises (for excluding from suggestions)
     var currentWorkoutExercises: [String] = []
 
-    /// The current workout (needed for AI replacement context)
     var currentWorkout: Workout?
 
     // MARK: - Callbacks
@@ -53,14 +43,18 @@ final class ExerciseReplacementViewModel {
     // MARK: - Initialization
 
     init(
-        workoutAI: WorkoutAI? = nil,
         similarityService: ExerciseSimilarityServicing? = nil,
-        gymProfiles: GymProfiles? = nil,
+        gymProfileManager: GymProfileManaging? = nil,
+        preferenceProvider: (@MainActor (String) -> ExerciseSuggestionPreference)? = nil,
+        loadSuggestion: (@MainActor (Exercise) -> LoadPrescription?)? = nil,
         exerciseCountProvider: (@MainActor () -> Int)? = nil
     ) {
-        self.workoutAI = workoutAI ?? DependencyContainer.shared.workoutAI
         self.similarityService = similarityService ?? ExerciseSimilarityService.shared
-        self.gymProfiles = gymProfiles ?? DependencyContainer.shared.gymProfiles
+        self.gymProfileManager = gymProfileManager ?? GymProfileManager.shared
+        self.preferenceProvider = preferenceProvider ?? { ExercisePreferenceManager.shared.getPreference(for: $0) }
+        self.loadSuggestion = loadSuggestion ?? { exercise in
+            TrainingPlanManager.shared.suggestion(for: exercise, style: .hypertrophy)
+        }
         self.exerciseCountProvider = exerciseCountProvider ?? {
             ExerciseDatabase.shared.exercises.count + CustomExerciseStore.shared.exercises.count
         }
@@ -80,122 +74,93 @@ final class ExerciseReplacementViewModel {
 
     // MARK: - Replacement Flow
 
-    /// Start the replacement flow for an exercise
     func initiateReplacement(for exercise: WorkoutExercise) {
-        replacementNotes = ""
-        error = nil
-        showError = false
+        searchText = ""
         exerciseToReplace = exercise
         loadSimilaritySuggestions()
     }
 
-    /// Cancel the replacement flow
     func cancelReplacement() {
         exerciseToReplace = nil
-        replacementNotes = ""
+        searchText = ""
         similaritySuggestions = []
     }
 
     // MARK: - Similarity Suggestions
 
-    /// Load similarity-ranked replacement suggestions
     func loadSimilaritySuggestions() {
         guard let exercise = exerciseToReplace else {
             similaritySuggestions = []
             return
         }
 
-        // Get available equipment from gym profile
-        let availableEquipment = gymProfiles.active.availableEquipment
-        let availableMachines = gymProfiles.active.availableMachines
+        let availableEquipment = gymProfileManager.activeProfile?.availableEquipment ?? Set(Equipment.allCases)
+        let availableMachines = gymProfileManager.activeProfile?.availableMachines ?? []
 
         similaritySuggestions = similarityService.getReplacementSuggestions(
             for: exercise.exercise,
             excludingWorkoutExercises: currentWorkoutExercises,
             availableEquipment: availableEquipment,
             availableMachines: availableMachines,
-            limit: 8
+            limit: 12
         )
+        .filter { preferenceProvider($0.0.name) != .doNotSuggest }
+        .sorted { lhs, rhs in
+            adjustedScore(lhs) > adjustedScore(rhs)
+        }
     }
 
-    /// Get the top suggestions (limited for UI display)
+    /// Similarity nudged by the user's exercise preferences.
+    private func adjustedScore(_ suggestion: (Exercise, Double)) -> Double {
+        switch preferenceProvider(suggestion.0.name) {
+        case .preferMore: return suggestion.1 + 0.1
+        case .preferLess: return suggestion.1 - 0.1
+        case .normal, .doNotSuggest: return suggestion.1
+        }
+    }
+
     var topSuggestions: [(Exercise, Double)] {
-        Array(similaritySuggestions.prefix(5))
+        Array(similaritySuggestions.prefix(8))
     }
 
-    // MARK: - AI Replacement
+    // MARK: - Replacement
 
-    /// Request AI to find a replacement exercise
-    func requestAIReplacement() async {
-        guard let exerciseToReplace = exerciseToReplace,
-              userProfile != nil,
-              let workout = currentWorkout else {
-            error = "Missing required information for AI replacement"
-            showError = true
-            return
-        }
-
-        isLoading = true
-        error = nil
-
-        do {
-            let replacement = try await workoutAI.replacement(
-                for: exerciseToReplace,
-                in: workout,
-                reason: replacementNotes
-            )
-
-            // Notify of successful replacement
-            onReplacement?(exerciseToReplace, replacement)
-
-            // Clear state
-            isLoading = false
-            self.exerciseToReplace = nil
-            replacementNotes = ""
-            similaritySuggestions = []
-
-        } catch {
-            self.error = error.localizedDescription
-            showError = true
-            isLoading = false
-        }
-    }
-
-    // MARK: - Quick Replacement
-
-    /// Quickly replace with a specific exercise (no AI call)
+    /// Swap in a new exercise, keeping the set structure and taking the load from the new
+    /// exercise's own history (the old exercise's load doesn't transfer).
     func quickReplace(with newExercise: Exercise) {
         guard let exerciseToReplace = exerciseToReplace else { return }
 
-        // Create a new WorkoutExercise with the same sets structure but new exercise
-        let newSets = exerciseToReplace.sets.map { oldSet in
+        let suggestion = loadSuggestion(newExercise)
+        let workingSets = exerciseToReplace.sets.filter { $0.setType != .warmup }
+        let newSets = workingSets.enumerated().map { index, oldSet in
             ExerciseSet(
-                setNumber: oldSet.setNumber,
-                targetReps: oldSet.targetReps,
-                weight: oldSet.weight,
+                setNumber: index + 1,
+                targetReps: suggestion?.reps ?? oldSet.targetReps,
+                weight: suggestion?.weight,
                 restPeriod: oldSet.restPeriod
             )
         }
 
+        var prescription = exerciseToReplace.prescription
+        prescription?.progressionNote = suggestion?.note
+
         let replacement = WorkoutExercise(
             exercise: newExercise,
-            sets: newSets,
+            sets: newSets.isEmpty ? [ExerciseSet(setNumber: 1, targetReps: suggestion?.reps ?? 10, weight: suggestion?.weight)] : newSets,
             orderIndex: exerciseToReplace.orderIndex,
-            notes: ""
+            notes: "",
+            prescription: prescription
         )
 
-        // Notify of successful replacement
         onReplacement?(exerciseToReplace, replacement)
 
-        // Clear state
         self.exerciseToReplace = nil
-        replacementNotes = ""
+        searchText = ""
         similaritySuggestions = []
     }
 
     // MARK: - Helpers
 
-    /// Get color based on similarity score
     func similarityColor(for score: Double) -> Color {
         switch score {
         case 0.8...: return .green
@@ -205,7 +170,6 @@ final class ExerciseReplacementViewModel {
         }
     }
 
-    /// Total number of available exercises
     var totalExerciseCount: Int {
         exerciseCountProvider()
     }

@@ -1,6 +1,6 @@
 # 0001: Sync Workout History by merging workouts by id
 
-- Status: accepted
+- Status: superseded by [0002](0002-store-each-value-as-its-own-synced-record.md). This decision was made on the line of work that kept one history blob; the product continues from the line that stores one record per workout, where this merge does not exist.
 - Date: 2026-11-28
 - Beads: IronPath-1u8.13 (sync), IronPath-1u8.14 (history cap)
 

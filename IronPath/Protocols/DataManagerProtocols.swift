@@ -5,16 +5,58 @@ import Foundation
 /// These protocols enable dependency injection and make components testable.
 /// Views can depend on protocols instead of concrete singleton implementations.
 ///
-/// Note on actor isolation:
-/// - Protocols with `AnyObject` are marked `@MainActor` because their implementations
-///   are `@Observable @MainActor` classes that manage UI state.
-/// - Value-type focused protocols are marked `Sendable` for safe cross-actor use.
+/// Note on actor isolation: the protocols are `@MainActor` because their implementations
+/// are `@Observable @MainActor` classes that manage UI state.
+
+// MARK: - Workout Data Managing
+
+/// Protocol for managing workout history and data persistence
+@MainActor
+protocol WorkoutDataManaging: AnyObject {
+    /// Save a completed workout to history
+    func saveWorkout(_ workout: Workout)
+
+    /// Save many workouts in one write; returns how many were new
+    @discardableResult
+    func saveWorkouts(_ workouts: [Workout]) -> Int
+
+    /// Get all workout history
+    func getWorkoutHistory() -> [Workout]
+
+    /// Get the most recent workout containing a specific exercise
+    func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool) -> WorkoutExercise?
+
+    /// Get workout statistics
+    func getWorkoutStats() -> WorkoutStats
+
+
+    /// Export history as JSON data
+    func exportHistoryAsJSON() -> Data?
+
+    /// Export history as CSV string
+    func exportHistoryAsCSV() -> String
+
+    /// Get workout by ID
+    func getWorkout(byId id: UUID) -> Workout?
+
+    /// Delete a workout by ID
+    func deleteWorkout(byId id: UUID)
+
+    /// Delete multiple workouts by IDs
+    func deleteWorkouts(byIds ids: Set<UUID>)
+
+    /// Update an existing workout in history
+    func updateWorkout(_ workout: Workout)
+
+    /// Detect personal records in a workout
+    func detectWorkoutPRs(in workout: Workout) -> [WorkoutPR]
+}
 
 // MARK: - Active Workout Managing
 
 /// Protocol for managing the currently active workout session
 @MainActor
-protocol ActiveWorkoutManaging: AnyObject, Sendable {
+protocol ActiveWorkoutManaging: AnyObject {
     /// The currently active workout, if any
     var activeWorkout: Workout? { get }
 
@@ -30,11 +72,6 @@ protocol ActiveWorkoutManaging: AnyObject, Sendable {
     /// Update the current workout state
     func updateWorkout(_ workout: Workout)
 
-    /// Removes the saved copy of the active workout so a relaunch does not restore it,
-    /// while keeping the workout in memory (its screen stays up, e.g. for the completion
-    /// summary). Later updates are not persisted. `startWorkout` resumes persistence.
-    func clearPersistedWorkout()
-
     /// Complete and save the current workout
     func completeWorkout() -> Workout?
 
@@ -46,7 +83,7 @@ protocol ActiveWorkoutManaging: AnyObject, Sendable {
 
 /// Protocol for managing generated workouts that haven't been started yet
 @MainActor
-protocol PendingWorkoutManaging: AnyObject, Sendable {
+protocol PendingWorkoutManaging: AnyObject {
     /// The pending generated workout
     var pendingWorkout: Workout? { get set }
 
@@ -57,28 +94,38 @@ protocol PendingWorkoutManaging: AnyObject, Sendable {
     func clearPendingWorkout()
 }
 
-// MARK: - API Key Managing
+// MARK: - Gym Profile Managing
 
-/// Protocol for managing API key storage
-protocol APIKeyManaging: Sendable {
-    /// Check if an API key is stored
-    var hasAPIKey: Bool { get }
+/// Protocol for managing gym profiles
+@MainActor
+protocol GymProfileManaging: AnyObject {
+    /// All stored gym profiles
+    var profiles: [GymProfile] { get }
 
-    /// Save the API key
-    func saveAPIKey(_ key: String)
+    /// The ID of the currently active profile
+    var activeProfileId: UUID? { get }
 
-    /// Retrieve the stored API key
-    func getAPIKey() -> String?
+    /// The currently active gym profile
+    var activeProfile: GymProfile? { get }
 
-    /// Clear the stored API key
-    func clearAPIKey()
+    /// Add a new gym profile
+    func addProfile(_ profile: GymProfile)
+
+    /// Update an existing gym profile
+    func updateProfile(_ profile: GymProfile)
+
+    /// Delete a gym profile
+    func deleteProfile(_ profile: GymProfile)
+
+    /// Switch to a different gym profile
+    func switchToProfile(_ profile: GymProfile)
 }
 
 // MARK: - Rest Timer Managing
 
 /// Protocol for managing the rest timer
 @MainActor
-protocol RestTimerManaging: AnyObject, Sendable {
+protocol RestTimerManaging: AnyObject {
     /// Whether the timer is currently active
     var isActive: Bool { get }
 
@@ -93,6 +140,9 @@ protocol RestTimerManaging: AnyObject, Sendable {
 
     /// Whether to show the completion banner
     var showCompletionBanner: Bool { get }
+
+    /// Whether the running timer is the rest after a superset/circuit round
+    var isGroupTimer: Bool { get }
 
     /// Remaining time on the timer
     var remainingTime: TimeInterval { get }
@@ -131,7 +181,7 @@ protocol RestTimerManaging: AnyObject, Sendable {
 
 /// Protocol for managing timed exercise countdown and timer
 @MainActor
-protocol ExerciseTimerManaging: AnyObject, Sendable {
+protocol ExerciseTimerManaging: AnyObject {
     /// Whether a timer is currently active
     var isActive: Bool { get }
 
@@ -171,30 +221,15 @@ protocol ExerciseTimerManaging: AnyObject, Sendable {
     /// Stop the timer and return final duration
     func stopTimer() -> TimeInterval?
 
-    /// Pause the timer
-    func pauseTimer()
-
-    /// Resume the timer
-    func resumeTimer()
-
     /// Cancel the timer without returning duration
     func cancelTimer()
-}
-
-// MARK: - AI Provider Managing
-
-/// Protocol for managing AI provider access
-@MainActor
-protocol AIProviderManaging: AnyObject, Sendable {
-    /// Check if the current provider is configured
-    var isConfigured: Bool { get }
 }
 
 // MARK: - Exercise Similarity Servicing
 
 /// Protocol for exercise similarity calculations
 @MainActor
-protocol ExerciseSimilarityServicing: AnyObject, Sendable {
+protocol ExerciseSimilarityServicing: AnyObject {
     /// Get replacement suggestions for an exercise
     func getReplacementSuggestions(
         for exercise: Exercise,
@@ -212,22 +247,22 @@ protocol ExerciseSimilarityServicing: AnyObject, Sendable {
 
 /// Protocol for accessing app-wide settings
 @MainActor
-protocol AppSettingsProviding: AnyObject, Sendable {
+protocol AppSettingsProviding: AnyObject {
     /// Whether to show YouTube video demonstrations
     var showYouTubeVideos: Bool { get }
 
     /// Whether to show form tips in exercise details
     var showFormTips: Bool { get }
 
-    /// Whether to show AI-generated workout summary
-    var showAIWorkoutSummary: Bool { get }
+    /// Whether to show the written summary after a workout
+    var showWorkoutSummary: Bool { get }
 }
 
 // MARK: - Exercise Preference Managing
 
 /// Protocol for managing user exercise preferences
 @MainActor
-protocol ExercisePreferenceManaging: AnyObject, Sendable {
+protocol ExercisePreferenceManaging: AnyObject {
     /// Get the preference for a specific exercise
     func getPreference(for exerciseName: String) -> ExerciseSuggestionPreference
 
@@ -239,16 +274,58 @@ protocol ExercisePreferenceManaging: AnyObject, Sendable {
 
     /// Get all exercises with non-normal preferences
     func getAllCustomPreferences() -> [ExercisePreferenceEntry]
+}
 
-    /// Generate prompt text for AI to respect exercise preferences
-    func generatePreferencePrompt() -> String?
+// MARK: - Gym Settings Providing
+
+/// Protocol for accessing gym settings
+@MainActor
+protocol GymSettingsProviding: AnyObject {
+    /// The preferred weight unit from the active gym profile
+    var preferredWeightUnit: WeightUnit { get }
+
+    /// Custom cable machine configurations per exercise
+    var cableMachineConfigs: [String: CableMachineConfig] { get }
+
+    /// Get cable config for specific exercise
+    func cableConfig(for exerciseName: String) -> CableMachineConfig
+
+    /// Set cable config for specific exercise
+    func setCableConfig(_ config: CableMachineConfig, for exerciseName: String)
+
+    /// Default available plates
+    var defaultAvailablePlates: [AvailablePlate] { get }
+
+    /// Get available plates for exercise
+    func availablePlates(for exerciseName: String) -> [AvailablePlate]
+
+    /// Set available plates for exercise
+    func setAvailablePlates(_ plates: [AvailablePlate], for exerciseName: String)
+
+    /// Check if exercise has custom plate config
+    func hasCustomPlateConfig(for exerciseName: String) -> Bool
+
+    /// Reset plate config for exercise
+    func resetPlateConfig(for exerciseName: String)
+
+    /// Round weight to nearest valid for equipment
+    func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String?) -> Double
+
+    /// Get valid weights for equipment type
+    func validWeights(for equipment: Equipment, exerciseName: String?) -> [Double]
+
+    /// Get machine weight for exercise
+    func machineWeight(for exerciseName: String, equipment: Equipment) -> Double
+
+    /// Check if exercise is single-sided
+    func isSingleSided(for exerciseName: String) -> Bool
 }
 
 // MARK: - Custom Equipment Storing
 
 /// Protocol for managing custom equipment created by users
 @MainActor
-protocol CustomEquipmentStoring: AnyObject, Sendable {
+protocol CustomEquipmentStoring: AnyObject {
     /// All custom equipment
     var customEquipment: [CustomEquipment] { get }
 
@@ -275,7 +352,7 @@ protocol CustomEquipmentStoring: AnyObject, Sendable {
 
 /// Protocol for managing custom exercises created by users
 @MainActor
-protocol CustomExerciseStoring: AnyObject, Sendable {
+protocol CustomExerciseStoring: AnyObject {
     /// All custom exercises
     var exercises: [Exercise] { get }
 
@@ -296,7 +373,7 @@ protocol CustomExerciseStoring: AnyObject, Sendable {
 
 /// Protocol for accessing the exercise database
 @MainActor
-protocol ExerciseDatabaseProviding: AnyObject, Sendable {
+protocol ExerciseDatabaseProviding: AnyObject {
     /// All available exercises (built-in)
     var exercises: [Exercise] { get }
 }
@@ -306,7 +383,7 @@ protocol ExerciseDatabaseProviding: AnyObject, Sendable {
 /// Protocol for managing equipment options (standard and custom)
 /// Provides the single source of truth for equipment selection across the app
 @MainActor
-protocol EquipmentManaging: AnyObject, Sendable {
+protocol EquipmentManaging: AnyObject {
     /// All equipment options including custom equipment (for gym profile editor)
     var allEquipmentOptions: [EquipmentManager.EquipmentOption] { get }
 
@@ -331,15 +408,16 @@ protocol EquipmentManaging: AnyObject, Sendable {
 
 // MARK: - Default Conformances
 
+extension WorkoutDataManager: WorkoutDataManaging {}
 extension ActiveWorkoutManager: ActiveWorkoutManaging {}
 extension PendingWorkoutManager: PendingWorkoutManaging {}
-extension APIKeyManager: APIKeyManaging {}
+extension GymProfileManager: GymProfileManaging {}
 extension RestTimerManager: RestTimerManaging {}
 extension ExerciseTimerManager: ExerciseTimerManaging {}
-extension AIProviderManager: AIProviderManaging {}
 extension ExerciseSimilarityService: ExerciseSimilarityServicing {}
 extension AppSettings: AppSettingsProviding {}
 extension ExercisePreferenceManager: ExercisePreferenceManaging {}
+extension GymSettings: GymSettingsProviding {}
 extension EquipmentManager: EquipmentManaging {}
 extension CustomEquipmentStore: CustomEquipmentStoring {}
 extension CustomExerciseStore: CustomExerciseStoring {}

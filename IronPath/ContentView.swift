@@ -17,6 +17,4 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(AppState())
-        .environment(DependencyContainer.shared.workoutHistory)
-        .gymProfiles(DependencyContainer.shared.gymProfiles, workout: nil)
 }

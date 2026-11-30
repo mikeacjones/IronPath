@@ -1,23 +1,17 @@
 import SwiftUI
 
 /// Unified sheet for adding exercises to workouts (active or historical)
-/// Provides both library browsing and AI-powered custom exercise generation
+/// Provides library browsing and a form for creating custom exercises
 struct AddExerciseSheet: View {
     let existingExercises: [String]
     let userProfile: UserProfile?
     let onAdd: (Exercise) -> Void
 
     @Environment(\.dismiss) var dismiss
-    @Environment(DependencyContainer.self) private var dependencies
     @State private var selectedTab = 0
     @State private var searchText = ""
     @State private var selectedMuscleGroup: MuscleGroup?
     @State private var selectedEquipment: Equipment?
-
-    // Custom exercise state
-    @State private var customPrompt = ""
-    @State private var isGenerating = false
-    @State private var generationError: String?
 
     @State private var customExercises = CustomExerciseStore.shared
 
@@ -25,7 +19,8 @@ struct AddExerciseSheet: View {
         var results = ExerciseDatabase.shared.exercises + customExercises.exercises
 
         // Filter out exercises already in workout
-        results = results.filter { !existingExercises.contains($0.name) }
+        let existing = Set(existingExercises.map(Exercise.lookupKey(for:)))
+        results = results.filter { !existing.contains($0.lookupKey) }
 
         if !searchText.isEmpty {
             results = results.filter { $0.name.lowercased().contains(searchText.lowercased()) }
@@ -102,7 +97,6 @@ struct AddExerciseSheet: View {
                             .padding(.horizontal)
                             .padding(.vertical, 8)
                         }
-                        .background(Color(.systemGroupedBackground))
 
                         // Exercise list
                         List(filteredExercises) { exercise in
@@ -122,7 +116,7 @@ struct AddExerciseSheet: View {
                                                     .padding(.vertical, 2)
                                                     .background(Color.purple)
                                                     .foregroundStyle(.white)
-                                                    .cornerRadius(4)
+                                                    .clipShape(.rect(cornerRadius: 6))
                                             }
                                         }
                                         Text("\(exercise.equipment.rawValue) • \(exercise.primaryMuscleGroups.map { $0.rawValue }.joined(separator: ", "))")
@@ -141,42 +135,10 @@ struct AddExerciseSheet: View {
                     }
                     .searchable(text: $searchText, prompt: "Search exercises")
                 } else {
-                    // Custom exercise generator
                     Form {
-                        Section {
-                            TextField("Describe the exercise you want...", text: $customPrompt, axis: .vertical)
-                                .lineLimit(3...6)
-                        } header: {
-                            Text("Describe Your Exercise")
-                        } footer: {
-                            Text("Examples:\n• \"A chest exercise using only resistance bands\"\n• \"An ab exercise I can do at home\"\n• \"A rear delt exercise on the cable machine\"")
-                        }
-
-                        Section {
-                            Button {
-                                generateCustomExercise()
-                            } label: {
-                                HStack {
-                                    Spacer()
-                                    if isGenerating {
-                                        ProgressView()
-                                            .padding(.trailing, 8)
-                                        Text("Generating...")
-                                    } else {
-                                        Image(systemName: "sparkles")
-                                        Text("Generate with AI")
-                                    }
-                                    Spacer()
-                                }
-                            }
-                            .disabled(customPrompt.isEmpty || isGenerating)
-                        }
-
-                        if let error = generationError {
-                            Section {
-                                Text(error)
-                                    .foregroundStyle(.red)
-                            }
+                        CustomExerciseForm { exercise in
+                            onAdd(exercise)
+                            dismiss()
                         }
 
                         // Show custom exercises
@@ -204,7 +166,7 @@ struct AddExerciseSheet: View {
                                     .foregroundStyle(.primary)
                                 }
                                 .onDelete { indexSet in
-                                    customExercises.exercises.remove(atOffsets: indexSet)
+                                    customExercises.deleteExercises(at: indexSet)
                                 }
                             } header: {
                                 Text("Your Custom Exercises")
@@ -220,49 +182,6 @@ struct AddExerciseSheet: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                }
-            }
-        }
-    }
-
-    private func generateCustomExercise() {
-        guard !customPrompt.isEmpty else { return }
-
-        isGenerating = true
-        generationError = nil
-
-        // Use active gym profile's equipment if available
-        guard userProfile != nil else {
-            generationError = "User profile not available"
-            isGenerating = false
-            return
-        }
-
-        Task {
-            do {
-                let exercise = try await dependencies.workoutAI.customExercise(describedAs: customPrompt)
-
-                await MainActor.run {
-                    // Check for duplicates before adding
-                    if customExercises.exerciseExists(name: exercise.name) {
-                        generationError = "An exercise named '\(exercise.name)' already exists. Please try a different description."
-                        isGenerating = false
-                        return
-                    }
-
-                    do {
-                        try customExercises.addExercise(exercise)
-                        onAdd(exercise)
-                        dismiss()
-                    } catch {
-                        generationError = error.localizedDescription
-                        isGenerating = false
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    generationError = error.localizedDescription
-                    isGenerating = false
                 }
             }
         }

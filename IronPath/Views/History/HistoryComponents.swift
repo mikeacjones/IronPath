@@ -75,8 +75,8 @@ struct WorkoutCalendarView: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
         .onChange(of: selectedDate) { _, newValue in
             // Update displayed month when selection changes
             if !Calendar.current.isDate(newValue, equalTo: displayedMonth, toGranularity: .month) {
@@ -139,13 +139,15 @@ struct CalendarDayView: View {
             .frame(width: 36, height: 36)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityValue(hasWorkout ? "Workout logged" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
 // MARK: - Workout Stats Summary View
 
 struct WorkoutStatsSummaryView: View {
-    @Environment(\.equipmentLoad) private var load
     let stats: WorkoutStats
     let weightUnit: WeightUnit?
 
@@ -153,7 +155,7 @@ struct WorkoutStatsSummaryView: View {
         HStack(spacing: 16) {
             StatCard(title: "Total", value: "\(stats.totalWorkouts)", subtitle: "workouts")
             StatCard(title: "This Week", value: "\(stats.workoutsThisWeek)", subtitle: "workouts")
-            StatCard(title: "Volume", value: load.volume(stats.totalVolume, showingUnit: false), subtitle: volumeSubtitle)
+            StatCard(title: "Volume", value: formatVolume(stats.totalVolume), subtitle: volumeSubtitle)
         }
     }
 
@@ -162,6 +164,15 @@ struct WorkoutStatsSummaryView: View {
             return "\(weightUnit.abbreviation) lifted"
         }
         return "mixed units"
+    }
+
+    private func formatVolume(_ volume: Double) -> String {
+        if volume >= 1000000 {
+            return String(format: "%.1fM", volume / 1000000)
+        } else if volume >= 1000 {
+            return String(format: "%.0fK", volume / 1000)
+        }
+        return String(format: "%.0f", volume)
     }
 }
 
@@ -186,8 +197,8 @@ struct StatCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 12))
     }
 }
 
@@ -248,16 +259,11 @@ struct WorkoutHistoryCard: View {
             }
 
             HStack(spacing: 16) {
-                Label("\(workout.exercises.count) exercises", systemImage: "figure.strengthtraining.traditional")
+                Label("^[\(workout.exercises.count) exercise](inflect: true)", systemImage: "figure.strengthtraining.traditional")
                 if let duration = workout.duration {
                     Label("\(Int(duration / 60)) min", systemImage: "clock")
                 }
-                Label {
-                    VolumeText(workout.totalVolume)
-                        .equipmentLoad(showing: workout)
-                } icon: {
-                    Image(systemName: "scalemass")
-                }
+                Label("\(formatWeight(workout.totalVolume)) \(workout.weightUnit.abbreviation)", systemImage: "scalemass")
                 if let calories = workout.estimatedCalories {
                     Label("\(calories) cal", systemImage: "flame")
                 }
@@ -272,9 +278,7 @@ struct WorkoutHistoryCard: View {
                 .lineLimit(1)
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .background(Color.solidCardFill, in: .rect(cornerRadius: 20))
     }
 }
 
@@ -318,7 +322,7 @@ struct WorkoutHistoryRow: View {
             }
 
             HStack {
-                Label("\(workout.exercises.count) exercises", systemImage: "figure.strengthtraining.traditional")
+                Label("^[\(workout.exercises.count) exercise](inflect: true)", systemImage: "figure.strengthtraining.traditional")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -328,12 +332,7 @@ struct WorkoutHistoryRow: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Label {
-                    VolumeText(workout.totalVolume)
-                        .equipmentLoad(showing: workout)
-                } icon: {
-                    Image(systemName: "scalemass")
-                }
+                Label("\(formatWeight(workout.totalVolume)) \(workout.weightUnit.abbreviation)", systemImage: "scalemass")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

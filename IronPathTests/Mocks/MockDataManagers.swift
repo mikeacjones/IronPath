@@ -1,6 +1,79 @@
 import Foundation
 @testable import IronPath
 
+// MARK: - Mock Workout Data Manager
+
+@MainActor
+final class MockWorkoutDataManager: WorkoutDataManaging {
+    var savedWorkouts: [Workout] = []
+    var workoutHistory: [Workout] = []
+    var shouldThrowOnSave = false
+
+    func saveWorkout(_ workout: Workout) {
+        savedWorkouts.append(workout)
+        workoutHistory.append(workout)
+    }
+
+    func saveWorkouts(_ workouts: [Workout]) -> Int {
+        workouts.forEach(saveWorkout)
+        return workouts.count
+    }
+
+    func getWorkoutHistory() -> [Workout] {
+        return workoutHistory
+    }
+
+    func getLastWorkoutWith(exerciseName: String, excludeDeload: Bool) -> WorkoutExercise? {
+        for workout in workoutHistory.reversed() {
+            if excludeDeload && workout.isDeload { continue }
+            if let exercise = workout.exercises.first(where: { $0.exercise.name == exerciseName }) {
+                return exercise
+            }
+        }
+        return nil
+    }
+
+    func getWorkoutStats() -> WorkoutStats {
+        return WorkoutStats(
+            totalWorkouts: workoutHistory.count,
+            totalVolume: workoutHistory.reduce(0) { $0 + $1.totalVolume },
+            workoutsThisWeek: 0,
+            averageWorkoutDuration: 3600,
+            weightUnit: .pounds
+        )
+    }
+
+    func exportHistoryAsJSON() -> Data? {
+        return try? JSONEncoder().encode(workoutHistory)
+    }
+
+    func exportHistoryAsCSV() -> String {
+        return "workout,date\n"
+    }
+
+    func getWorkout(byId id: UUID) -> Workout? {
+        return workoutHistory.first { $0.id == id }
+    }
+
+    func deleteWorkout(byId id: UUID) {
+        workoutHistory.removeAll { $0.id == id }
+    }
+
+    func deleteWorkouts(byIds ids: Set<UUID>) {
+        workoutHistory.removeAll { ids.contains($0.id) }
+    }
+
+    func updateWorkout(_ workout: Workout) {
+        if let index = workoutHistory.firstIndex(where: { $0.id == workout.id }) {
+            workoutHistory[index] = workout
+        }
+    }
+
+    func detectWorkoutPRs(in workout: Workout) -> [WorkoutPR] {
+        return []
+    }
+}
+
 // MARK: - Mock Active Workout Manager
 
 @MainActor
@@ -26,12 +99,6 @@ final class MockActiveWorkoutManager: ActiveWorkoutManaging {
         activeWorkout = workout
     }
 
-    var persistedWorkoutCleared = false
-
-    func clearPersistedWorkout() {
-        persistedWorkoutCleared = true
-    }
-
     func completeWorkout() -> Workout? {
         guard let workout = activeWorkout else { return nil }
         var completed = workout
@@ -49,6 +116,21 @@ final class MockActiveWorkoutManager: ActiveWorkoutManaging {
     }
 }
 
+// MARK: - Mock Pending Workout Manager
+
+@MainActor
+final class MockPendingWorkoutManager: PendingWorkoutManaging {
+    var pendingWorkout: Workout?
+
+    var hasPendingWorkout: Bool {
+        pendingWorkout != nil
+    }
+
+    func clearPendingWorkout() {
+        pendingWorkout = nil
+    }
+}
+
 // MARK: - Mock Rest Timer Manager
 
 @MainActor
@@ -58,6 +140,7 @@ final class MockRestTimerManager: RestTimerManaging {
     var exerciseName = ""
     var setNumber = 0
     var showCompletionBanner = false
+    var isGroupTimer = false
     var remainingTime: TimeInterval = 0
 
     var progress: Double {
@@ -112,6 +195,42 @@ final class MockRestTimerManager: RestTimerManaging {
 
     func clearGroupRestPreference() {
         groupTimersStarted.removeAll()
+    }
+}
+
+// MARK: - Mock Gym Profile Manager
+
+@MainActor
+final class MockGymProfileManager: GymProfileManaging {
+    var profiles: [GymProfile] = []
+    var activeProfileId: UUID?
+
+    var activeProfile: GymProfile? {
+        profiles.first { $0.id == activeProfileId }
+    }
+
+    func addProfile(_ profile: GymProfile) {
+        profiles.append(profile)
+        if activeProfileId == nil {
+            activeProfileId = profile.id
+        }
+    }
+
+    func updateProfile(_ profile: GymProfile) {
+        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[index] = profile
+        }
+    }
+
+    func deleteProfile(_ profile: GymProfile) {
+        profiles.removeAll { $0.id == profile.id }
+        if activeProfileId == profile.id {
+            activeProfileId = profiles.first?.id
+        }
+    }
+
+    func switchToProfile(_ profile: GymProfile) {
+        activeProfileId = profile.id
     }
 }
 

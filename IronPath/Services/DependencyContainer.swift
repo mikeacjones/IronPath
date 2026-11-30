@@ -13,8 +13,8 @@ final class DependencyContainer {
 
     // MARK: - Dependencies
 
-    /// The lifter's saved workouts and what is derived from them
-    let workoutHistory: WorkoutHistory
+    /// Workout data persistence
+    let workoutDataManager: WorkoutDataManaging
 
     /// Active workout session management
     let activeWorkoutManager: ActiveWorkoutManaging
@@ -28,14 +28,11 @@ final class DependencyContainer {
     /// Exercise timer management (for timed exercises like planks)
     let exerciseTimerManager: ExerciseTimerManaging
 
-    /// The lifter's Gym Profiles and the active one
-    let gymProfiles: GymProfiles
+    /// Gym profile management
+    let gymProfileManager: GymProfileManaging
 
-    /// AI provider management
-    let aiProviderManager: AIProviderManaging
-
-    /// Workout generation with the lifter's AI model
-    let workoutAI: WorkoutAI
+    /// Training plan (mesocycle) management
+    let trainingPlanManager: TrainingPlanManager
 
     /// Exercise similarity calculations
     let similarityService: ExerciseSimilarityServicing
@@ -45,6 +42,9 @@ final class DependencyContainer {
 
     /// App settings
     let appSettings: AppSettingsProviding
+
+    /// Gym settings
+    let gymSettings: GymSettingsProviding
 
     /// Equipment manager
     let equipmentManager: EquipmentManaging
@@ -68,58 +68,56 @@ final class DependencyContainer {
 
     /// Create container with production dependencies (default)
     init() {
-        let gymProfiles = GymProfiles(storage: CloudSyncManager.shared)
-        let workoutHistory = WorkoutHistory(storage: CloudSyncManager.shared)
-        self.gymProfiles = gymProfiles
-        self.workoutHistory = workoutHistory
+        self.workoutDataManager = WorkoutDataManager.shared
         self.activeWorkoutManager = ActiveWorkoutManager.shared
         self.pendingWorkoutManager = PendingWorkoutManager.shared
         self.restTimerManager = RestTimerManager.shared
         self.exerciseTimerManager = ExerciseTimerManager.shared
-        self.aiProviderManager = AIProviderManager.shared
-        self.workoutAI = WorkoutAI(environment: .live(gym: { gymProfiles.active }, history: workoutHistory))
+        self.gymProfileManager = GymProfileManager.shared
+        self.trainingPlanManager = TrainingPlanManager.shared
         self.similarityService = ExerciseSimilarityService.shared
         self.exercisePreferenceManager = ExercisePreferenceManager.shared
         self.appSettings = AppSettings.shared
+        self.gymSettings = GymSettings.shared
         self.equipmentManager = EquipmentManager.shared
         self.customEquipmentStore = CustomEquipmentStore.shared
         self.customExerciseStore = CustomExerciseStore.shared
         self.exerciseDatabase = ExerciseDatabase.shared
         self.exerciseMatcher = ExerciseMatcher()
-        self.importManager = ImportManager(history: workoutHistory)
+        self.importManager = ImportManager()
     }
 
     /// Create container with custom dependencies (for testing)
     init(
-        workoutHistory: WorkoutHistory,
+        workoutDataManager: WorkoutDataManaging,
         activeWorkoutManager: ActiveWorkoutManaging,
         pendingWorkoutManager: PendingWorkoutManaging,
         restTimerManager: RestTimerManaging,
         exerciseTimerManager: ExerciseTimerManaging,
-        gymProfiles: GymProfiles,
-        aiProviderManager: AIProviderManaging,
+        gymProfileManager: GymProfileManaging,
+        trainingPlanManager: TrainingPlanManager? = nil,
         similarityService: ExerciseSimilarityServicing,
         exercisePreferenceManager: ExercisePreferenceManaging,
         appSettings: AppSettingsProviding,
+        gymSettings: GymSettingsProviding,
         equipmentManager: EquipmentManaging,
         customEquipmentStore: CustomEquipmentStoring,
         customExerciseStore: CustomExerciseStoring,
         exerciseDatabase: ExerciseDatabaseProviding,
         exerciseMatcher: ExerciseMatching,
-        importManager: ImportManaging,
-        workoutAI: WorkoutAI? = nil
+        importManager: ImportManaging
     ) {
-        self.workoutHistory = workoutHistory
+        self.workoutDataManager = workoutDataManager
         self.activeWorkoutManager = activeWorkoutManager
         self.pendingWorkoutManager = pendingWorkoutManager
         self.restTimerManager = restTimerManager
         self.exerciseTimerManager = exerciseTimerManager
-        self.gymProfiles = gymProfiles
-        self.aiProviderManager = aiProviderManager
-        self.workoutAI = workoutAI ?? WorkoutAI(environment: .live(gym: { gymProfiles.active }, history: workoutHistory))
+        self.gymProfileManager = gymProfileManager
+        self.trainingPlanManager = trainingPlanManager ?? .shared
         self.similarityService = similarityService
         self.exercisePreferenceManager = exercisePreferenceManager
         self.appSettings = appSettings
+        self.gymSettings = gymSettings
         self.equipmentManager = equipmentManager
         self.customEquipmentStore = customEquipmentStore
         self.customExerciseStore = customExerciseStore
@@ -139,7 +137,7 @@ final class DependencyContainer {
             workout: workout,
             userProfile: userProfile,
             activeWorkoutManager: activeWorkoutManager,
-            history: workoutHistory,
+            workoutDataManager: workoutDataManager,
             restTimerManager: restTimerManager
         )
     }
@@ -158,9 +156,8 @@ final class DependencyContainer {
     /// Create an ExerciseReplacementViewModel with all dependencies
     func makeExerciseReplacementViewModel() -> ExerciseReplacementViewModel {
         ExerciseReplacementViewModel(
-            workoutAI: workoutAI,
             similarityService: similarityService,
-            gymProfiles: gymProfiles
+            gymProfileManager: gymProfileManager
         )
     }
 }

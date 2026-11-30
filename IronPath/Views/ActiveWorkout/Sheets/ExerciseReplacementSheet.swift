@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Exercise Replacement Sheet
 
-/// Sheet for replacing an exercise with similarity-based suggestions or AI-powered replacement
+/// Sheet for replacing an exercise with similarity-ranked suggestions
 struct ExerciseReplacementSheet: View {
     @Bindable var viewModel: ExerciseReplacementViewModel
     let exercise: WorkoutExercise
@@ -68,7 +68,7 @@ struct ExerciseReplacementSheet: View {
                                         .clipShape(Capsule())
                                 }
                             }
-                            .disabled(viewModel.isLoading)
+                            .accessibilityLabel("\(alt.name), \(Int(score * 100)) percent similar")
                         }
                     } header: {
                         HStack {
@@ -79,7 +79,7 @@ struct ExerciseReplacementSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     } footer: {
-                        Text("Ranked by muscle groups, movement pattern, and equipment")
+                        Text("Ranked by muscle groups, movement pattern, and equipment. Loads come from your history with the new exercise.")
                     }
                 }
 
@@ -103,17 +103,6 @@ struct ExerciseReplacementSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(viewModel.isLoading)
-                }
-
-                // AI Replacement section
-                Section {
-                    TextField("Why do you need a replacement?", text: $viewModel.replacementNotes, axis: .vertical)
-                        .lineLimit(3...6)
-                } header: {
-                    Label("AI Replacement", systemImage: "sparkles")
-                } footer: {
-                    Text("Describe your needs and AI will find the best alternative.\nExamples: \"My shoulder hurts\", \"Machine is taken\", \"Want something harder\"")
                 }
             }
             .navigationTitle("Replace Exercise")
@@ -124,25 +113,6 @@ struct ExerciseReplacementSheet: View {
                         viewModel.cancelReplacement()
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task {
-                            await viewModel.requestAIReplacement()
-                        }
-                    } label: {
-                        if viewModel.isLoading {
-                            ProgressView()
-                        } else {
-                            Text("Ask AI")
-                        }
-                    }
-                    .disabled(viewModel.isLoading)
-                }
-            }
-            .alert("Replacement Error", isPresented: $viewModel.showError) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(viewModel.error ?? "Failed to replace exercise")
             }
         }
     }

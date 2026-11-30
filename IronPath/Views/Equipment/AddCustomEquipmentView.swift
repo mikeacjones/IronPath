@@ -1,21 +1,17 @@
 import SwiftUI
 
-/// View for adding new custom equipment with AI-powered exercise generation
+/// View for adding new custom equipment. Exercises are linked afterwards from the edit screen.
 struct AddCustomEquipmentView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(DependencyContainer.self) private var dependencies
     @State private var equipmentManager = EquipmentManager.shared
-    @State private var aiProviderManager = AIProviderManager.shared
 
     @State private var equipmentName = ""
     @State private var selectedType: CustomEquipment.CustomEquipmentType = .equipmentCategory
     @State private var selectedWeightConfig: CustomEquipment.WeightConfiguration = .plateLoaded
     @State private var selectedIcon = "dumbbell"
 
-    @State private var isGenerating = false
     @State private var errorMessage: String?
-    @State private var generatedDraft: CustomEquipmentDraft?
-    @State private var showingExerciseSelection = false
 
     private var trimmedName: String {
         equipmentName.trimmingCharacters(in: .whitespaces)
@@ -24,10 +20,6 @@ struct AddCustomEquipmentView: View {
     private var isDuplicate: Bool {
         guard !trimmedName.isEmpty else { return false }
         return equipmentManager.equipmentExists(name: trimmedName)
-    }
-
-    private var canGenerate: Bool {
-        !trimmedName.isEmpty && !isDuplicate && !isGenerating
     }
 
     var body: some View {
@@ -107,7 +99,7 @@ struct AddCustomEquipmentView: View {
                                     .font(.title2)
                                     .frame(width: 44, height: 44)
                                     .background(selectedIcon == icon ? Color.blue.opacity(0.2) : Color.clear)
-                                    .cornerRadius(8)
+                                    .clipShape(.rect(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
                         }
@@ -144,42 +136,6 @@ struct AddCustomEquipmentView: View {
                     Text("Preview")
                 }
 
-                // AI Generation Section
-                Section {
-                    if !aiProviderManager.isConfigured {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("AI Provider Not Configured", systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                            Text("Configure an AI provider in settings to generate exercises automatically.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else {
-                        Button {
-                            generateExercises()
-                        } label: {
-                            HStack {
-                                if isGenerating {
-                                    ProgressView()
-                                        .padding(.trailing, 4)
-                                    Text("Generating Exercises...")
-                                } else {
-                                    Image(systemName: "sparkles")
-                                    Text("Generate Exercises with AI")
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .disabled(!canGenerate)
-                    }
-                } header: {
-                    Text("AI Exercise Generation")
-                } footer: {
-                    if aiProviderManager.isConfigured {
-                        Text("AI will suggest 10-15 exercises for this equipment. You can select and edit them before saving.")
-                    }
-                }
-
                 // Error Section
                 if let error = errorMessage {
                     Section {
@@ -188,16 +144,16 @@ struct AddCustomEquipmentView: View {
                     }
                 }
 
-                // Manual Save Section (without AI exercises)
                 Section {
                     Button {
-                        saveWithoutExercises()
+                        save()
                     } label: {
-                        Text("Save Without Exercises")
+                        Text("Save Equipment")
+                            .frame(maxWidth: .infinity)
                     }
                     .disabled(trimmedName.isEmpty || isDuplicate)
                 } footer: {
-                    Text("You can add exercises later from the exercise library.")
+                    Text("After saving, open the equipment to add exercises that use it. Plans can then pick those exercises when this equipment is in your gym.")
                 }
             }
             .navigationTitle("Add Equipment")
@@ -207,62 +163,10 @@ struct AddCustomEquipmentView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .navigationDestination(isPresented: $showingExerciseSelection) {
-                if let draft = generatedDraft {
-                    ExerciseSelectionView(draft: draft) {
-                        dismiss()
-                    }
-                }
-            }
         }
     }
 
-    private func generateExercises() {
-        guard canGenerate else { return }
-
-        isGenerating = true
-        errorMessage = nil
-
-        Task {
-            do {
-                let exercises = try await dependencies.workoutAI.exercises(
-                    forEquipmentNamed: trimmedName,
-                    type: selectedType
-                )
-
-                // Create the equipment object
-                let equipment = CustomEquipment(
-                    id: UUID(),
-                    name: CustomEquipment.normalizeName(trimmedName),
-                    displayName: trimmedName,
-                    icon: selectedIcon,
-                    equipmentType: selectedType,
-                    weightConfiguration: selectedWeightConfig,
-                    createdAt: Date(),
-                    updatedAt: Date()
-                )
-
-                // Create draft with all exercises selected by default
-                let draft = CustomEquipmentDraft(
-                    equipment: equipment,
-                    suggestedExercises: exercises
-                )
-
-                await MainActor.run {
-                    generatedDraft = draft
-                    showingExerciseSelection = true
-                    isGenerating = false
-                }
-            } catch {
-                await MainActor.run {
-                    errorMessage = error.localizedDescription
-                    isGenerating = false
-                }
-            }
-        }
-    }
-
-    private func saveWithoutExercises() {
+    private func save() {
         let equipment = CustomEquipment(
             id: UUID(),
             name: CustomEquipment.normalizeName(trimmedName),
@@ -275,7 +179,7 @@ struct AddCustomEquipmentView: View {
         )
 
         do {
-            try CustomEquipmentStore.shared.addEquipment(equipment)
+            try dependencies.customEquipmentStore.addEquipment(equipment)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

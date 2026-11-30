@@ -144,7 +144,7 @@ struct EquipmentLoadTests {
 
     @Test
     func customBarWeightIsUsedWhenSelected() {
-        let profile = makeProfile(bar: GymProfile.customBarWeightTag, customBar: 33)
+        let profile = makeProfile(bar: GymSettings.customBarWeightTag, customBar: 33)
         let station = load(profile).on(.barbell)
 
         #expect(station.baseWeight == 33)
@@ -242,7 +242,7 @@ struct EquipmentLoadTests {
         #expect(abs(load(makeProfile()).weight(100, from: .kilograms) - 220.462) < 0.0001)
     }
 
-    // MARK: Dumbbells, cables, kettlebells, unconstrained
+    // MARK: Dumbbells, cables, unconstrained
 
     @Test
     func dumbbellRangeUsesMinMaxAndIncrement() {
@@ -413,54 +413,6 @@ struct EquipmentLoadTests {
         #expect(station.nearby(50, count: 3) == [45, 50, 55])
     }
 
-    // MARK: Gym Profile unit change
-
-    @Test
-    func convertEquipmentMigratesPoundsProfileToKilograms() {
-        var profile = makeProfile(unit: .pounds, plates: [AvailablePlate(weight: 45), AvailablePlate(weight: 2.5)], bar: 45)
-
-        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
-
-        #expect(profile.preferredWeightUnit == .kilograms)
-        #expect(profile.selectedBarWeight == 20)
-        #expect(profile.defaultCableConfig.plateTiers.first?.plateWeight == 2.5)
-        #expect(profile.dumbbellIncrement == 2.5)
-        #expect(profile.dumbbellMaxWeight == 55)
-        #expect(profile.defaultAvailablePlates.map(\.weight) == [20, 1.25])
-    }
-
-    @Test
-    func convertEquipmentMigratesKilogramsProfileToPoundsAndKeepsCustomBarTag() {
-        var profile = makeProfile(
-            unit: .kilograms,
-            bar: GymProfile.customBarWeightTag,
-            customBar: 15,
-            machineWeights: ["Leg Press": 50]
-        )
-        profile.exercisePlateConfigs["Leg Press"] = [AvailablePlate(weight: 20, count: 4)]
-
-        EquipmentLoad.convertEquipment(in: &profile, to: .pounds)
-
-        #expect(profile.preferredWeightUnit == .pounds)
-        #expect(profile.selectedBarWeight == GymProfile.customBarWeightTag)
-        #expect(profile.customBarWeight == 32.5)
-        #expect(profile.exerciseMachineWeights["Leg Press"] == 110)
-        #expect(profile.exercisePlateConfigs["Leg Press"] == [AvailablePlate(weight: 45, count: 4)])
-        #expect(profile.defaultCableConfig.plateTiers.first?.plateWeight == 5)
-    }
-
-    @Test
-    func convertEquipmentToTheSameUnitChangesNothing() {
-        let original = makeProfile(unit: .pounds)
-        var profile = original
-
-        EquipmentLoad.convertEquipment(in: &profile, to: .pounds)
-
-        #expect(profile.selectedBarWeight == original.selectedBarWeight)
-        #expect(profile.defaultAvailablePlates == original.defaultAvailablePlates)
-        #expect(profile.dumbbellMaxWeight == original.dumbbellMaxWeight)
-    }
-
     // MARK: Show
 
     @Test
@@ -491,25 +443,6 @@ struct EquipmentLoadTests {
         #expect(current.volume(12_500) == "12.5K lbs")
         #expect(current.volume(12_000, showingUnit: false) == "12K")
         #expect(current.volume(1_240_000) == "1.2M lbs")
-    }
-
-    @Test
-    func promptTextAlwaysUsesADotWithoutGrouping() {
-        #expect(load(makeProfile(), locale: germany).promptText(102.5) == "102.5")
-        #expect(load(makeProfile(), locale: germany).promptText(1234.5) == "1234.5")
-        #expect(load(makeProfile(), locale: us).promptText(245) == "245")
-        #expect(load(makeProfile(), locale: us).promptText(1.25) == "1.25")
-        #expect(load(makeProfile(), locale: Locale(identifier: "fr_FR")).promptText(102.5) == "102.5")
-    }
-
-    @Test
-    func promptEquipmentSummaryListsLoadableEquipmentWithDots() {
-        let profile = makeProfile(unit: .kilograms, dumbbells: [2.5, 5])
-        let summary = load(profile, locale: germany).promptEquipmentSummary()
-
-        #expect(summary.contains("Weight unit: kg"))
-        #expect(summary.contains("Dumbbells: 2.5, 5"))
-        #expect(summary.contains("Barbell: base weight 20"))
     }
 
     // MARK: Read
@@ -558,32 +491,5 @@ struct EquipmentLoadTests {
                 #expect(current.weight(from: shown) == value, "\(shown) in \(locale.identifier)")
             }
         }
-    }
-}
-
-// Added after simulator testing: switching a profile on the standard plate set
-// to kg produced 16.25 kg and 11.25 kg plates.
-@Suite struct EquipmentLoadStandardSetConversionTests {
-    @Test func standardLbsPlatesBecomeStandardKgPlates() {
-        var profile = makeProfile(unit: .pounds)
-        profile.defaultAvailablePlates = GymProfile.standardPlates(for: .pounds)
-        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
-        #expect(Set(profile.defaultAvailablePlates) == Set(GymProfile.standardPlates(for: .kilograms)))
-    }
-
-    @Test func customPlatesAreConvertedNotReplaced() {
-        var profile = makeProfile(unit: .pounds)
-        profile.defaultAvailablePlates = [AvailablePlate(weight: 45, count: 2)]
-        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
-        #expect(profile.defaultAvailablePlates == [AvailablePlate(weight: 20, count: 2)])
-    }
-
-    @Test func standardDumbbellSetRoundTrips() {
-        var profile = makeProfile(unit: .pounds)
-        profile.availableDumbbells = Set(GymProfile.standardDumbbells(for: .pounds))
-        EquipmentLoad.convertEquipment(in: &profile, to: .kilograms)
-        #expect(profile.availableDumbbells == Set(GymProfile.standardDumbbells(for: .kilograms)))
-        EquipmentLoad.convertEquipment(in: &profile, to: .pounds)
-        #expect(profile.availableDumbbells == Set(GymProfile.standardDumbbells(for: .pounds)))
     }
 }

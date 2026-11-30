@@ -7,20 +7,22 @@ struct ExerciseDetailSheet: View {
     @State private var viewModel: ExerciseDetailViewModel
     @Environment(DependencyContainer.self) private var dependencies
     @Environment(\.dismiss) var dismiss
-    @Environment(\.equipmentLoad) private var load
+    private let workoutWeightUnit: WeightUnit
+    /// Persists progress while the sheet stays open, so a killed app doesn't lose logged sets.
+    private let onAutosave: ((WorkoutExercise) -> Void)?
 
     /// Tracks whether changes have been saved to prevent double-save
     @State private var hasSaved = false
 
     init(
         exercise: WorkoutExercise,
-        history: WorkoutHistory,
         onUpdate: @escaping (WorkoutExercise) -> Void,
-        onLogged: ((WorkoutExercise, [SetLogging.FollowUp]) -> Void)? = nil,
-        session: SetLogging.Session? = nil,
+        onUpdateWithoutDismiss: ((WorkoutExercise) -> Void)? = nil,
+        onAutosave: ((WorkoutExercise) -> Void)? = nil,
         groupInfo: ExerciseGroupInfo? = nil,
-        onNavigateToNextInGroup: ((WorkoutExercise) -> Void)? = nil,
+        onNavigateToNextInGroup: (() -> Void)? = nil,
         nextExerciseInGroup: WorkoutExercise? = nil,
+        workoutWeightUnit: WeightUnit? = nil,
         isLiveWorkout: Bool = true,
         isPendingWorkout: Bool = false,
         showVideosOverride: Bool? = nil,
@@ -28,19 +30,19 @@ struct ExerciseDetailSheet: View {
     ) {
         let vm = ExerciseDetailViewModel(
             exercise: exercise,
-            history: history,
             isLiveWorkout: isLiveWorkout,
             isPendingWorkout: isPendingWorkout,
             showVideosOverride: showVideosOverride,
             showFormTipsOverride: showFormTipsOverride,
             groupInfo: groupInfo,
-            nextExerciseInGroup: nextExerciseInGroup,
-            session: session
+            nextExerciseInGroup: nextExerciseInGroup
         )
         vm.onUpdate = onUpdate
-        vm.onLogged = onLogged
+        vm.onUpdateWithoutDismiss = onUpdateWithoutDismiss
         vm.onNavigateToNextInGroup = onNavigateToNextInGroup
         _viewModel = State(initialValue: vm)
+        self.workoutWeightUnit = workoutWeightUnit ?? .pounds
+        self.onAutosave = onAutosave
     }
 
     var body: some View {
@@ -59,6 +61,7 @@ struct ExerciseDetailSheet: View {
                 }
                 .padding(.vertical)
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(viewModel.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -79,6 +82,9 @@ struct ExerciseDetailSheet: View {
                 guard !hasSaved else { return }
                 viewModel.saveAndDismiss()
             }
+            .onChange(of: viewModel.exercise.sets.map(\.isCompleted)) { _, _ in
+                onAutosave?(viewModel.exercise)
+            }
         }
     }
 
@@ -94,9 +100,7 @@ struct ExerciseDetailSheet: View {
             )
             .padding(.horizontal)
 
-            if dependencies.restTimerManager.isActive,
-               let timerManager = dependencies.restTimerManager as? RestTimerManager,
-               timerManager.isGroupTimer {
+            if dependencies.restTimerManager.isActive, dependencies.restTimerManager.isGroupTimer {
                 GroupRestTimerView()
                     .padding(.horizontal)
             }
@@ -113,6 +117,28 @@ struct ExerciseDetailSheet: View {
                 Text(viewModel.exercise.exercise.primaryMuscleGroups.map { $0.rawValue }.joined(separator: ", "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+
+            if let prescription = viewModel.exercise.prescription {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label {
+                        Text("Target \(prescription.repRangeText) reps" + (prescription.targetRIR.map { " · " + EffortSchedule.describe(rir: $0) } ?? ""))
+                    } icon: {
+                        Image(systemName: "target")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    if let note = prescription.progressionNote, !note.isEmpty {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.blue.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("exercise_prescription")
             }
         }
         .padding(.horizontal)
@@ -137,8 +163,8 @@ struct ExerciseDetailSheet: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(Color(.systemGray6))
-            .cornerRadius(8)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 12))
             .padding(.horizontal)
         }
     }
@@ -163,7 +189,7 @@ struct ExerciseDetailSheet: View {
             }
             .padding()
             .background(Color.yellow.opacity(0.1))
-            .cornerRadius(12)
+            .clipShape(.rect(cornerRadius: 20))
             .padding(.horizontal)
         }
     }
@@ -200,10 +226,7 @@ struct ExerciseDetailSheet: View {
         .padding(.horizontal)
     }
 
-    @ViewBuilder
     private var setsList: some View {
-        // One suggestion per exercise, not per set row.
-        let suggestedWeight = viewModel.suggestedWeight(load: load)
         ForEach(viewModel.exercise.sets) { set in
             // Compute the index dynamically to avoid stale indices after deletion
             let setIndex = viewModel.exercise.sets.firstIndex(where: { $0.id == set.id }) ?? 0
@@ -232,15 +255,17 @@ struct ExerciseDetailSheet: View {
                     onAddedWeightChanged: { changedSetIndex, newWeight in
                         viewModel.propagateAddedWeight(from: changedSetIndex, newWeight: newWeight)
                     },
-                    onLog: { event in
-                        viewModel.log(event, on: set.id)
-                    },
+                    suppressRestTimer: viewModel.suppressRestTimer(for: set.setType),
+                    isLastSet: viewModel.isLastSet(index: setIndex),
+                    onSetCompleted: (viewModel.isLiveWorkout && viewModel.isInSuperset) ? {
+                        viewModel.handleSupersetSetCompletion(forSetIndex: setIndex)
+                    } : nil,
                     isLiveWorkout: viewModel.isLiveWorkout,
                     isPendingWorkout: viewModel.isPendingWorkout,
                     workingSetNumber: viewModel.workingSetNumber(forSetIndex: setIndex),
                     previousSetWeight: viewModel.previousSetWeight(forSetIndex: setIndex),
                     isFirstIncompleteSet: isFirstIncompleteSet(at: setIndex),
-                    suggestedWeight: suggestedWeight
+                    weightUnit: workoutWeightUnit
                 )
 
                 if viewModel.exercise.sets.count > 1 {
@@ -273,7 +298,7 @@ struct ExerciseDetailSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(Color.blue.opacity(0.1))
-                .cornerRadius(10)
+                .clipShape(.rect(cornerRadius: 14))
             }
 
             Button {
@@ -289,7 +314,7 @@ struct ExerciseDetailSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Color.purple.opacity(0.1))
-                .cornerRadius(10)
+                .clipShape(.rect(cornerRadius: 14))
             }
         }
         .padding(.horizontal)
@@ -319,8 +344,8 @@ struct ExerciseDetailSheet: View {
                 }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
@@ -340,7 +365,7 @@ struct ExerciseDetailSheet: View {
                 .foregroundStyle(.white)
                 .padding()
                 .background(viewModel.groupInfo?.group.groupType.swiftUIColor ?? .blue)
-                .cornerRadius(12)
+                .clipShape(.rect(cornerRadius: 20))
             }
             .padding(.horizontal)
         }

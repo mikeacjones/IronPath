@@ -5,8 +5,6 @@ import SwiftUI
 struct WorkoutDetailView: View {
     @Environment(AppState.self) var appState
     @Environment(DependencyContainer.self) private var dependencies
-    @Environment(GymProfiles.self) private var gymProfiles
-    @Environment(WorkoutHistory.self) private var history
     @State private var editorViewModel: WorkoutEditorViewModel
     @State private var replacementViewModel = ExerciseReplacementViewModel()
 
@@ -47,11 +45,6 @@ struct WorkoutDetailView: View {
     }
 
     var body: some View {
-        editor
-            .equipmentLoad(showing: editorViewModel.workout)
-    }
-
-    private var editor: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // Deload banner with option to switch to normal
@@ -63,7 +56,7 @@ struct WorkoutDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Deload Workout")
                                     .font(.headline)
-                                Text("Using lighter weights for recovery. This won't affect your progressive overload tracking.")
+                                Text("Lighter loads and fewer sets for recovery. Excluded from progression and PRs.")
                                     .font(.caption)
                                     .foregroundStyle(.white.opacity(0.8))
                             }
@@ -80,15 +73,14 @@ struct WorkoutDetailView: View {
                             .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Color.white.opacity(0.2))
-                            .cornerRadius(8)
+                            .background(Color.white.opacity(0.2), in: .capsule)
                         }
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.green)
                     .foregroundStyle(.white)
-                    .cornerRadius(12)
+                    .clipShape(.rect(cornerRadius: 20))
                     .padding(.horizontal)
                 }
 
@@ -138,9 +130,8 @@ struct WorkoutDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color(.systemGray6))
                         .foregroundStyle(.blue)
-                        .cornerRadius(12)
+                        .cardSurface()
                     }
 
                     // Create Superset button (only show if there are 2+ ungrouped exercises)
@@ -156,34 +147,37 @@ struct WorkoutDetailView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color(.systemGray6))
                             .foregroundStyle(.purple)
-                            .cornerRadius(12)
+                            .cardSurface()
                         }
                     }
                 }
                 .padding(.horizontal)
+            }
+            .padding(.bottom)
+        }
+        .bottomActionBar {
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button(role: .destructive) {
+                        onRegenerate()
+                    } label: {
+                        Text("Discard")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .accessibilityLabel("Discard Workout")
 
-                VStack(spacing: 12) {
                     Button {
                         onStartWorkout(workout)
                     } label: {
                         Text("Start Workout")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-
-                    Button {
-                        onRegenerate()
-                    } label: {
-                        Text("Discard Workout")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                 }
-                .padding()
             }
         }
         .sheet(item: $selectedExercise) { exercise in
@@ -192,11 +186,11 @@ struct WorkoutDetailView: View {
 
             ExerciseDetailSheet(
                 exercise: currentExercise,
-                history: history,
                 onUpdate: { updatedExercise in
                     editorViewModel.updateExercise(updatedExercise)
                     selectedExercise = nil
                 },
+                workoutWeightUnit: editorViewModel.workout.weightUnit,
                 isLiveWorkout: false,
                 isPendingWorkout: true,
                 showVideosOverride: false,
@@ -290,29 +284,16 @@ struct WorkoutDetailView: View {
                 .replacingOccurrences(of: " DELOAD", with: "", options: .caseInsensitive)
         }
 
-        // Recalculate weights using progressive overload
-        for i in 0..<updatedWorkout.exercises.count {
-            let exerciseName = updatedWorkout.exercises[i].exercise.name
-            let equipment = updatedWorkout.exercises[i].exercise.equipment
-
-            let load = EquipmentLoad(
-                profile: gymProfiles.active,
-                workout: updatedWorkout
-            )
-
-            if let suggestedWeight = history.suggestedWeight(for: exerciseName, on: equipment, load: load) {
-                // Update all sets with the progressive overload weight
-                for j in 0..<updatedWorkout.exercises[i].sets.count {
-                    updatedWorkout.exercises[i].sets[j].weight = suggestedWeight
+        let style = appState.userProfile?.workoutPreferences.trainingStyle ?? .hypertrophy
+        for i in updatedWorkout.exercises.indices {
+            let suggestion = dependencies.trainingPlanManager.suggestion(for: updatedWorkout.exercises[i].exercise, style: style)
+            for j in updatedWorkout.exercises[i].sets.indices where updatedWorkout.exercises[i].sets[j].setType != .warmup {
+                if let weight = suggestion.weight {
+                    updatedWorkout.exercises[i].sets[j].weight = weight
                 }
-            } else if let currentWeight = updatedWorkout.exercises[i].sets.first?.weight {
-                // No history, estimate normal weight as ~1.5x the deload weight
-                let estimatedNormalWeight = currentWeight * 1.5
-                let roundedWeight = load.on(equipment, exercise: exerciseName).nearest(to: estimatedNormalWeight)
-                for j in 0..<updatedWorkout.exercises[i].sets.count {
-                    updatedWorkout.exercises[i].sets[j].weight = roundedWeight
-                }
+                updatedWorkout.exercises[i].sets[j].targetReps = suggestion.reps
             }
+            updatedWorkout.exercises[i].prescription?.progressionNote = suggestion.note
         }
 
         editorViewModel.workout = updatedWorkout

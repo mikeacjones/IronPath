@@ -5,12 +5,12 @@ import XCTest
 final class ActiveWorkoutViewModelTests: XCTestCase {
 
     var sut: ActiveWorkoutViewModel!
-    var history: WorkoutHistory!
+    var mockWorkoutDataManager: MockWorkoutDataManager!
     var mockActiveWorkoutManager: MockActiveWorkoutManager!
     var mockRestTimerManager: MockRestTimerManager!
 
     override func setUp() async throws {
-        history = WorkoutHistory.inMemory()
+        mockWorkoutDataManager = MockWorkoutDataManager()
         mockActiveWorkoutManager = MockActiveWorkoutManager()
         mockRestTimerManager = MockRestTimerManager()
 
@@ -18,14 +18,14 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
             workout: TestData.sampleWorkout,
             userProfile: TestData.sampleUserProfile,
             activeWorkoutManager: mockActiveWorkoutManager,
-            history: history,
+            workoutDataManager: mockWorkoutDataManager,
             restTimerManager: mockRestTimerManager
         )
     }
 
     override func tearDown() async throws {
         sut = nil
-        history = nil
+        mockWorkoutDataManager = nil
         mockActiveWorkoutManager = nil
         mockRestTimerManager = nil
     }
@@ -97,6 +97,19 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         XCTAssertNil(sut.selectedExercise)
     }
 
+    func testAutosaveFromOpenSheet_PersistsActiveWorkout() {
+        mockActiveWorkoutManager.startWorkout(sut.workout)
+        sut.selectedExercise = sut.workout.exercises[0]
+        var logged = sut.workout.exercises[0]
+        logged.sets[0].actualReps = 10
+        logged.sets[0].completedAt = Date()
+
+        sut.updateExercise(logged, dismissSheet: false)
+
+        XCTAssertNotNil(sut.selectedExercise)
+        XCTAssertEqual(mockActiveWorkoutManager.activeWorkout?.exercises[0].sets[0].isCompleted, true)
+    }
+
     func testUpdateExercise_WithoutDismissSheet_KeepsSelectedExercise() {
         sut.selectedExercise = sut.workout.exercises[0]
         let updatedExercise = sut.workout.exercises[0]
@@ -111,7 +124,20 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
     func testFinishWorkout_SavesToHistory() {
         sut.finishWorkout()
 
-        XCTAssertEqual(history.workouts.count, 1)
+        XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
+    }
+
+    func testFinishWorkoutEarly_SavesOnlyLoggedWork() {
+        sut.workout.exercises[0].sets[0].actualReps = 10
+        sut.workout.exercises[0].sets[0].completedAt = Date()
+        let totalSets = sut.workout.exercises.flatMap(\.sets).count
+
+        sut.finishWorkout()
+
+        let saved = mockWorkoutDataManager.savedWorkouts.first
+        XCTAssertEqual(saved?.exercises.count, 1)
+        XCTAssertEqual(saved?.exercises.first?.sets.count, 1)
+        XCTAssertEqual(sut.unloggedWorkForSummary, UnloggedWork(exercises: 1, sets: totalSets - 1))
     }
 
     func testFinishWorkout_SetsCompletedAt() {
@@ -144,49 +170,15 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
         sut.finishWorkout()
         sut.finishWorkout() // Second call should be ignored
 
-        XCTAssertEqual(history.workouts.count, 1)
+        XCTAssertEqual(mockWorkoutDataManager.savedWorkouts.count, 1)
     }
 
-    func testFinishWorkout_ClearsPersistedStateButKeepsTheWorkoutOnScreen() {
+    func testFinishWorkout_ClearsActiveWorkoutStateImmediately() {
         mockActiveWorkoutManager.startWorkout(sut.workout)
 
         sut.finishWorkout()
 
-        // Found in the simulator: clearing the in-memory workout dismissed the
-        // active-workout cover, so the completion summary never appeared.
-        XCTAssertTrue(mockActiveWorkoutManager.persistedWorkoutCleared)
-        XCTAssertNotNil(mockActiveWorkoutManager.activeWorkout)
-        XCTAssertTrue(sut.showCompletionSummary)
-    }
-
-    func testDismissCompletionSummary_CallsOnCompleteWithTheFinishedWorkout() {
-        var completed: Workout?
-        sut.onComplete = { completed = $0 }
-        sut.finishWorkout()
-
-        sut.dismissCompletionSummary()
-
-        XCTAssertNotNil(completed?.completedAt)
-        XCTAssertFalse(sut.showCompletionSummary)
-    }
-
-    // MARK: - Superset "Next" button
-
-    func testMoveToNextInGroup_KeepsTheSheetAndSwapsToTheNextExercise() async throws {
-        // Found in the simulator: the "Next:" button dismissed the sheet instead.
-        let ids = sut.workout.exercises.map(\.id)
-        sut.workout.exerciseGroups = [ExerciseGroup(groupType: .superset, exerciseIds: ids)]
-        var first = sut.workout.exercises[0]
-        sut.selectedExercise = first
-        first.notes = "edited before moving on"
-
-        sut.moveToNextInGroup(after: first)
-
-        XCTAssertEqual(sut.workout.exercises[0].notes, "edited before moving on", "the exercise is stored")
-        XCTAssertTrue(sut.isNavigatingBetweenExercises)
-        try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(sut.selectedExercise?.id, ids[1])
-        XCTAssertFalse(mockRestTimerManager.wasSkipped, "moving on changes no timers")
+        XCTAssertNil(mockActiveWorkoutManager.activeWorkout)
     }
 
     // MARK: - Cancel Workout Tests
@@ -280,8 +272,7 @@ final class ActiveWorkoutViewModelTests: XCTestCase {
 
         sut.handleExerciseUpdateFromSheet(updatedExercise)
 
-        // Notes should be updated even during navigation (data is persisted)
-        // but selectedExercise should not be cleared
+        XCTAssertEqual(sut.workout.exercises[0].notes, originalNotes)
         XCTAssertNotNil(sut.selectedExercise)
     }
 

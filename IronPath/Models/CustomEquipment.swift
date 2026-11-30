@@ -112,100 +112,15 @@ struct CustomEquipment: Codable, Identifiable, Hashable {
     }
 }
 
-// MARK: - Draft Models for Pre-Save Editing
-
-/// A draft exercise that can be edited before saving to the database
-struct ExerciseDraft: Identifiable, Equatable {
-    let id: UUID
-    var name: String
-    var primaryMuscleGroups: Set<MuscleGroup>
-    var secondaryMuscleGroups: Set<MuscleGroup>
-    var equipmentName: String  // References equipment by name
-    var difficulty: ExerciseDifficulty
-    var instructions: String
-    var formTips: String
-
-    init(
-        id: UUID = UUID(),
-        name: String,
-        primaryMuscleGroups: Set<MuscleGroup> = [],
-        secondaryMuscleGroups: Set<MuscleGroup> = [],
-        equipmentName: String,
-        difficulty: ExerciseDifficulty = .intermediate,
-        instructions: String = "",
-        formTips: String = ""
-    ) {
-        self.id = id
-        self.name = name
-        self.primaryMuscleGroups = primaryMuscleGroups
-        self.secondaryMuscleGroups = secondaryMuscleGroups
-        self.equipmentName = equipmentName
-        self.difficulty = difficulty
-        self.instructions = instructions
-        self.formTips = formTips
-    }
-
-    /// Converts this draft to a full Exercise model
-    func toExercise(
-        equipment: Equipment = .bodyweightOnly,
-        customEquipmentId: UUID? = nil
-    ) -> Exercise {
-        Exercise(
-            id: id,
-            name: name,
-            primaryMuscleGroups: primaryMuscleGroups,
-            secondaryMuscleGroups: secondaryMuscleGroups,
-            equipment: equipment,
-            difficulty: difficulty,
-            instructions: instructions,
-            formTips: formTips,
-            isCustom: true,
-            customEquipmentId: customEquipmentId
-        )
-    }
-}
-
-/// Represents a pending custom equipment submission with AI-generated exercises
-struct CustomEquipmentDraft: Identifiable {
-    let id: UUID
-    var equipment: CustomEquipment
-    var suggestedExercises: [ExerciseDraft]
-    var selectedExerciseIds: Set<UUID>
-
-    init(
-        id: UUID = UUID(),
-        equipment: CustomEquipment,
-        suggestedExercises: [ExerciseDraft] = []
-    ) {
-        self.id = id
-        self.equipment = equipment
-        self.suggestedExercises = suggestedExercises
-        // Select all by default
-        self.selectedExerciseIds = Set(suggestedExercises.map { $0.id })
-    }
-
-    /// Returns only the exercises that are selected
-    var selectedExercises: [ExerciseDraft] {
-        suggestedExercises.filter { selectedExerciseIds.contains($0.id) }
-    }
-
-    /// Toggle selection for an exercise
-    mutating func toggleSelection(for exerciseId: UUID) {
-        if selectedExerciseIds.contains(exerciseId) {
-            selectedExerciseIds.remove(exerciseId)
-        } else {
-            selectedExerciseIds.insert(exerciseId)
+extension CustomEquipment.WeightConfiguration {
+    /// Closest built-in equipment type, used for load rounding on linked exercises.
+    var standardEquipment: Equipment {
+        switch self {
+        case .plateLoaded: return .barbell
+        case .pinSelector: return .cables
+        case .fixedWeight: return .dumbbells
+        case .bodyweight: return .bodyweightOnly
         }
-    }
-
-    /// Select all exercises
-    mutating func selectAll() {
-        selectedExerciseIds = Set(suggestedExercises.map { $0.id })
-    }
-
-    /// Deselect all exercises
-    mutating func deselectAll() {
-        selectedExerciseIds.removeAll()
     }
 }
 

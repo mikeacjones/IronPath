@@ -4,9 +4,10 @@ import Foundation
 
 /// Result of importing workouts
 struct ImportResult {
-    /// Workouts converted and now in Workout History.
     var successCount: Int
     var failedWorkouts: [(ParsedWorkout, Error)]
+    /// Workouts skipped because history already has the same session.
+    var duplicateCount = 0
 
     var hasFailures: Bool {
         !failedWorkouts.isEmpty
@@ -31,7 +32,7 @@ protocol ImportManaging {
 final class ImportManager: ImportManaging {
     // MARK: - Dependencies
 
-    private let history: WorkoutHistory
+    private let workoutDataManager: WorkoutDataManaging
     private let exerciseMatcher: ExerciseMatching
 
     // MARK: - Errors
@@ -56,33 +57,46 @@ final class ImportManager: ImportManaging {
     // MARK: - Initialization
 
     init(
-        history: WorkoutHistory,
+        workoutDataManager: WorkoutDataManaging? = nil,
         exerciseMatcher: ExerciseMatching? = nil
     ) {
-        self.history = history
+        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
         self.exerciseMatcher = exerciseMatcher ?? ExerciseMatcher()
     }
 
     // MARK: - Public Methods
 
     func importWorkouts(_ session: ImportSession) async throws -> ImportResult {
-        var converted: [Workout] = []
         var failedWorkouts: [(ParsedWorkout, Error)] = []
+        var fingerprints = Set(workoutDataManager.getWorkoutHistory().map(Self.fingerprint))
+        var duplicateCount = 0
+        var toSave: [Workout] = []
 
-        // Import each selected workout
         for parsedWorkout in session.workoutsToImport {
             do {
                 let workout = try convertToWorkout(parsedWorkout, session: session)
-                converted.append(workout)
+                let fingerprint = Self.fingerprint(workout)
+                if fingerprints.contains(fingerprint) {
+                    duplicateCount += 1
+                } else {
+                    fingerprints.insert(fingerprint)
+                    toSave.append(workout)
+                }
             } catch {
                 failedWorkouts.append((parsedWorkout, error))
             }
         }
 
-        // One storage write for the whole import.
-        history.save(contentsOf: converted)
+        let saved = workoutDataManager.saveWorkouts(toSave)
+        return ImportResult(successCount: saved, failedWorkouts: failedWorkouts, duplicateCount: duplicateCount)
+    }
 
-        return ImportResult(successCount: converted.count, failedWorkouts: failedWorkouts)
+    /// Same day, same exercises, same working-set count: treated as the same session.
+    static func fingerprint(_ workout: Workout) -> String {
+        let day = Int(workout.historyDate.timeIntervalSince1970 / 86_400)
+        let exercises = workout.exercises.map(\.exercise.lookupKey).sorted().joined(separator: "|")
+        let sets = workout.exercises.flatMap(\.sets).filter { $0.setType != .warmup }.count
+        return "\(day)#\(exercises)#\(sets)"
     }
 
     // MARK: - Private Methods

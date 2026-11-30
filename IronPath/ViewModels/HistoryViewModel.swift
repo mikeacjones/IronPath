@@ -10,6 +10,9 @@ final class HistoryViewModel {
 
     // MARK: - State
 
+    /// All workout history
+    var workouts: [Workout] = []
+
     /// Currently selected date for calendar filtering
     var selectedDate: Date = Date()
 
@@ -33,14 +36,9 @@ final class HistoryViewModel {
 
     // MARK: - Dependencies
 
-    private let history: WorkoutHistory
+    private let workoutDataManager: WorkoutDataManaging
 
     // MARK: - Computed Properties
-
-    /// All saved workouts, most recent first
-    var workouts: [Workout] {
-        history.workouts
-    }
 
     /// Workouts filtered for the selected month
     var workoutsForSelectedMonth: [Workout] {
@@ -70,9 +68,14 @@ final class HistoryViewModel {
         showCalendar ? "Workouts in \(selectedDate.formatted(.dateTime.month(.wide).year()))" : "All Workouts"
     }
 
-    /// Workout statistics, with volume in `unit`
-    func stats(in unit: WeightUnit) -> WorkoutStats {
-        history.statistics(in: unit)
+    /// Workout statistics
+    var stats: WorkoutStats {
+        workoutDataManager.getWorkoutStats()
+    }
+
+    /// Shared unit across all completed workouts, if one exists
+    var statsWeightUnit: WeightUnit? {
+        stats.weightUnit
     }
 
     /// Whether there are any workouts
@@ -87,26 +90,22 @@ final class HistoryViewModel {
 
     // MARK: - Initialization
 
-    init(history: WorkoutHistory) {
-        self.history = history
+    init(workoutDataManager: WorkoutDataManaging? = nil) {
+        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
     }
 
     // MARK: - Data Operations
 
-    /// Save a new workout. A workout whose id is already saved is ignored.
-    func addWorkout(_ workout: Workout) {
-        history.save(workout)
-    }
-
-    /// Replace the saved workout with the same id. History re-sorts, so a changed date moves it.
-    func updateWorkout(_ workout: Workout) {
-        history.update(workout)
+    /// Load all workouts from storage
+    func loadWorkouts() {
+        workouts = workoutDataManager.getWorkoutHistory()
     }
 
     /// Delete a workout
     func deleteWorkout(_ workout: Workout) {
-        history.delete(workout.id)
+        workoutDataManager.deleteWorkout(byId: workout.id)
         workoutToDelete = nil
+        loadWorkouts()
     }
 
     /// Confirm deletion of a workout
@@ -126,6 +125,16 @@ final class HistoryViewModel {
         selectedWorkout = workout
     }
 
+    /// Handle workout update from detail view
+    func handleWorkoutUpdate(_ workout: Workout) {
+        loadWorkouts()
+    }
+
+    /// Handle workout deletion from detail view
+    func handleWorkoutDeletion(_ workout: Workout) {
+        deleteWorkout(workout)
+        selectedWorkout = nil
+    }
 }
 
 // MARK: - History Detail ViewModel
@@ -148,25 +157,46 @@ final class HistoryDetailViewModel {
 
     // MARK: - Dependencies
 
-    private let history: WorkoutHistory
+    private let workoutDataManager: WorkoutDataManaging
+
+    // MARK: - Callbacks
+
+    /// Called when workout is deleted
+    var onDelete: (() -> Void)?
+
+    /// Called when workout is updated
+    var onUpdate: ((Workout) -> Void)?
 
     // MARK: - Initialization
 
-    init(workout: Workout, history: WorkoutHistory) {
+    init(
+        workout: Workout,
+        workoutDataManager: WorkoutDataManaging? = nil,
+        onDelete: (() -> Void)? = nil,
+        onUpdate: ((Workout) -> Void)? = nil
+    ) {
         self.workout = workout
-        self.history = history
+        self.workoutDataManager = workoutDataManager ?? WorkoutDataManager.shared
+        self.onDelete = onDelete
+        self.onUpdate = onUpdate
     }
 
     // MARK: - Actions
 
-    /// Show the workout as the editor saved it. The editor writes it to history itself.
-    func workoutEdited(_ updatedWorkout: Workout) {
+    /// Update the workout after editing
+    func updateWorkout(_ updatedWorkout: Workout) {
         workout = updatedWorkout
+        workoutDataManager.updateWorkout(updatedWorkout)
+        onUpdate?(updatedWorkout)
     }
 
     /// Delete the workout
     func deleteWorkout() {
-        history.delete(workout.id)
+        if let onDelete = onDelete {
+            onDelete()
+        } else {
+            workoutDataManager.deleteWorkout(byId: workout.id)
+        }
     }
 
     /// Request edit sheet
@@ -177,5 +207,15 @@ final class HistoryDetailViewModel {
     /// Request delete confirmation
     func requestDelete() {
         showingDeleteConfirmation = true
+    }
+
+    // MARK: - Formatting Helpers
+
+    /// Format volume for display
+    func formatVolume(_ volume: Double) -> String {
+        if volume >= 1000 {
+            return String(format: "%.1fK", volume / 1000)
+        }
+        return "\(Int(volume))"
     }
 }

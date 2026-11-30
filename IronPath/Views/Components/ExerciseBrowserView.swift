@@ -8,7 +8,6 @@ struct ExerciseBrowserView: View {
     let onSelect: (Exercise) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(GymProfiles.self) private var gymProfiles
     @State private var searchText = ""
     @State private var showSimilarOnly = true
     @State private var selectedEquipment: Equipment?
@@ -19,8 +18,8 @@ struct ExerciseBrowserView: View {
 
     /// All exercises (built-in + custom) with similarity scores
     private var allExercisesWithScores: [(Exercise, Double)] {
-        let availableEquipment = gymProfiles.active.availableEquipment
-        let availableMachines = gymProfiles.active.availableMachines
+        let availableEquipment = GymProfileManager.shared.activeProfile?.availableEquipment ?? Set(Equipment.allCases)
+        let availableMachines = GymProfileManager.shared.activeProfile?.availableMachines ?? Set(SpecificMachine.allCases)
 
         return ExerciseSimilarityService.shared.getAllExercisesSortedBySimilarity(
             to: sourceExercise,
@@ -244,5 +243,4 @@ struct ExerciseBrowserRow: View {
             onSelect: { _ in }
         )
     }
-    .environment(DependencyContainer.shared.gymProfiles)
 }

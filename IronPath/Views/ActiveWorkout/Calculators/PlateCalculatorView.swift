@@ -6,55 +6,40 @@ struct PlateCalculatorView: View {
     let totalWeight: Double
     let equipment: Equipment
     let exerciseName: String
+    let weightUnitOverride: WeightUnit?
     let previousWeight: Double?
 
     init(
         totalWeight: Double,
         equipment: Equipment,
         exerciseName: String,
+        weightUnitOverride: WeightUnit? = nil,
         previousWeight: Double? = nil
     ) {
         self.totalWeight = totalWeight
         self.equipment = equipment
         self.exerciseName = exerciseName
+        self.weightUnitOverride = weightUnitOverride
         self.previousWeight = previousWeight
     }
 
     @Environment(\.dismiss) var dismiss
-    @Environment(GymProfiles.self) private var gymProfiles
-    @Environment(\.equipmentLoad) private var savedLoad
+    @Environment(DependencyContainer.self) private var dependencies
+    @State private var settings = GymSettings.shared
     @State private var showingPlateEditor = false
-    @State private var customWeight: Double?
+    @State private var customWeightText: String = ""
     @State private var localMachineWeight: Double = 0
     @State private var localIsSingleSided: Bool = false
 
-    private var activeProfile: GymProfile {
-        gymProfiles.active
-    }
-
     private var weightUnit: WeightUnit {
-        savedLoad.unit
-    }
-
-    /// Equipment Load with this screen's unsaved sled/bar weight and single-sided edits applied,
-    /// so the breakdown always matches what the screen shows
-    private var equipmentLoad: EquipmentLoad {
-        var profile = activeProfile
-        profile.exerciseMachineWeights[exerciseName] = WeightUnit.convert(
-            localMachineWeight,
-            from: weightUnit,
-            to: profile.preferredWeightUnit
-        )
-        profile.exerciseSingleSided[exerciseName] = localIsSingleSided
-        return EquipmentLoad(profile: profile, unit: weightUnit)
-    }
-
-    private var station: EquipmentLoad.Station {
-        equipmentLoad.on(equipment, exercise: exerciseName)
-    }
-
-    private var barWeightPresets: [Double] {
-        GymProfile.barWeightPresets(for: weightUnit)
+        if let weightUnitOverride {
+            return weightUnitOverride
+        }
+        // Use active workout unit if available, otherwise use gym profile unit
+        if let activeWorkout = dependencies.activeWorkoutManager.activeWorkout {
+            return activeWorkout.weightUnit
+        }
+        return dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
     }
 
     private var machineWeightLabel: String {
@@ -74,6 +59,32 @@ struct PlateCalculatorView: View {
         }
     }
 
+    private var activeProfile: GymProfile {
+        dependencies.gymProfileManager.activeProfile ?? .defaultProfile
+    }
+
+    /// The saved equipment, seen in the unit this screen shows.
+    private var savedLoad: EquipmentLoad {
+        EquipmentLoad(profile: activeProfile, unit: weightUnit)
+    }
+
+    /// Equipment Load with this screen's bar or sled weight and single-sided choice applied,
+    /// so the breakdown always matches what the screen shows.
+    private var station: EquipmentLoad.Station {
+        var profile = activeProfile
+        profile.exerciseMachineWeights[exerciseName] = WeightUnit.convert(
+            localMachineWeight,
+            from: weightUnit,
+            to: profile.preferredWeightUnit
+        )
+        profile.exerciseSingleSided[exerciseName] = localIsSingleSided
+        return EquipmentLoad(profile: profile, unit: weightUnit).on(equipment, exercise: exerciseName)
+    }
+
+    private var barWeightPresets: [Double] {
+        GymProfile.barWeightPresets(for: weightUnit)
+    }
+
     /// The weight the plates on screen make: the total if it is loadable,
     /// else the nearest loadable weight. Per-side figures follow this, not the target.
     private var shownWeight: Double {
@@ -88,20 +99,19 @@ struct PlateCalculatorView: View {
         localIsSingleSided ? plateWeight : plateWeight / 2
     }
 
-    /// Available plates for this exercise, in the unit in effect
+    /// Available plates for this exercise, in the unit this screen shows.
     private var currentPlates: [AvailablePlate] {
-        activeProfile.plates(for: exerciseName).map {
+        settings.availablePlates(for: exerciseName).map {
             AvailablePlate(
-                weight: equipmentLoad.weight($0.weight, from: activeProfile.preferredWeightUnit),
+                weight: savedLoad.weight($0.weight, from: activeProfile.preferredWeightUnit),
                 count: $0.count
             )
         }
     }
 
-    /// Plates for the total weight, or for the nearest loadable weight when it cannot be made exactly
+    /// Plates for the total weight, or for the nearest loadable weight when it cannot be made exactly.
     private var platesNeeded: [(Double, Int)] {
-        let breakdown = station.breakdown(of: shownWeight)
-        guard case let .plates(_, perSide, _)? = breakdown else { return [] }
+        guard case let .plates(_, perSide, _)? = station.breakdown(of: shownWeight) else { return [] }
         return perSide.map { ($0.plate, $0.count) }
     }
 
@@ -110,11 +120,11 @@ struct PlateCalculatorView: View {
     }
 
     private var hasCustomConfig: Bool {
-        activeProfile[exercise: exerciseName].plates != nil
+        settings.hasCustomPlateConfig(for: exerciseName)
     }
 
     private var hasCustomMachineWeight: Bool {
-        activeProfile[exercise: exerciseName].machineWeight != nil
+        settings.hasCustomMachineWeight(for: exerciseName)
     }
 
     private var plateDifference: [(Double, Int)]? {
@@ -152,13 +162,12 @@ struct PlateCalculatorView: View {
             }
             .sheet(isPresented: $showingPlateEditor) {
                 AvailablePlatesEditor(exerciseName: exerciseName)
-                    .equipmentLoadEditingActiveGymProfile()
             }
             .onAppear {
                 localMachineWeight = savedLoad.on(equipment, exercise: exerciseName).baseWeight ?? 0
-                localIsSingleSided = activeProfile[exercise: exerciseName].isSingleSided
+                localIsSingleSided = settings.isSingleSided(for: exerciseName)
                 if !barWeightPresets.contains(localMachineWeight) {
-                    customWeight = localMachineWeight
+                    customWeightText = formatWeight(localMachineWeight)
                 }
             }
         }
@@ -169,7 +178,7 @@ struct PlateCalculatorView: View {
             Text("Total Weight")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            WeightText(totalWeight)
+            Text("\(formatWeight(totalWeight)) \(weightUnit.abbreviation)")
                 .font(.system(size: 48, weight: .bold))
             Text(equipmentLabel)
                 .font(.caption)
@@ -195,15 +204,15 @@ struct PlateCalculatorView: View {
                         localMachineWeight = weight
                         saveMachineWeight()
                     } label: {
-                        WeightText(weight, showingUnit: false)
+                        Text("\(formatWeight(weight))")
                             .font(.subheadline)
                             .fontWeight(localMachineWeight == weight ? .bold : .regular)
                             .frame(minWidth: 44)
                             .padding(.vertical, 8)
                             .padding(.horizontal, 12)
-                            .background(localMachineWeight == weight ? Color.blue : Color(.systemGray5))
+                            .background(localMachineWeight == weight ? Color.blue : Color.chipFill)
                             .foregroundStyle(localMachineWeight == weight ? .white : .primary)
-                            .cornerRadius(8)
+                            .clipShape(.rect(cornerRadius: 12))
                     }
                 }
             }
@@ -212,11 +221,15 @@ struct PlateCalculatorView: View {
                 Text("Custom:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                WeightField($customWeight, placeholder: "")
+                TextField("", text: $customWeightText)
+                    .keyboardType(.decimalPad)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
-                    .onChange(of: customWeight) { _, newValue in
-                        if let weight = newValue {
+                    .onChange(of: customWeightText) { _, newValue in
+                        // Filling the field with the saved weight on appear also lands here.
+                        // Only a weight that differs from the one shown is an edit; otherwise
+                        // opening the calculator would save the rounded text as a custom weight.
+                        if let weight = WeightConverter.parse(newValue), abs(weight - localMachineWeight) > 0.005 {
                             localMachineWeight = weight
                             saveMachineWeight()
                         }
@@ -246,7 +259,7 @@ struct PlateCalculatorView: View {
                 }
             }
             .onChange(of: localIsSingleSided) { _, newValue in
-                gymProfiles.active[exercise: exerciseName].isSingleSided = newValue
+                settings.setSingleSided(newValue, for: exerciseName)
             }
         }
         .padding(.horizontal)
@@ -257,7 +270,7 @@ struct PlateCalculatorView: View {
             Text(localIsSingleSided ? "Total Plate Weight" : "Each Side")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            WeightText(weightPerSide)
+            Text("\(WeightConverter.format(weightPerSide, unit: weightUnit, includeUnit: false)) \(weightUnit.abbreviation)")
                 .font(.title)
                 .fontWeight(.semibold)
         }
@@ -278,7 +291,7 @@ struct PlateCalculatorView: View {
                     HStack {
                         PlateVisual(weight: plate)
                         Spacer()
-                        WeightText(plate)
+                        Text("\(formatWeight(plate)) \(weightUnit.abbreviation)")
                             .fontWeight(.medium)
                         Text("× \(count)")
                             .foregroundStyle(.secondary)
@@ -287,8 +300,8 @@ struct PlateCalculatorView: View {
                 }
             }
             .padding()
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 20))
             .padding(.horizontal)
 
             if let diff = plateDifference {
@@ -310,7 +323,7 @@ struct PlateCalculatorView: View {
                 HStack {
                     PlateVisual(weight: plate)
                     Spacer()
-                    WeightText(plate)
+                    Text("\(formatWeight(plate)) \(weightUnit.abbreviation)")
                         .fontWeight(.medium)
                     Text(change > 0 ? "+ \(change)" : "- \(abs(change))")
                         .foregroundStyle(change > 0 ? .green : .orange)
@@ -321,7 +334,7 @@ struct PlateCalculatorView: View {
         }
         .padding()
         .background(isAddingPlates ? Color.green.opacity(0.1) : Color.orange.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
@@ -356,7 +369,7 @@ struct PlateCalculatorView: View {
                                     .foregroundStyle(.blue)
                             }
                         }
-                        Text(currentPlates.map { savedLoad.text($0.weight, showingUnit: false) }.joined(separator: ", ") + " \(weightUnit.abbreviation)")
+                        Text(currentPlates.map { formatWeight($0.weight) }.joined(separator: ", ") + " \(weightUnit.abbreviation)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -371,18 +384,24 @@ struct PlateCalculatorView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
     }
 
     private func saveMachineWeight() {
-        gymProfiles.active[exercise: exerciseName].machineWeight =
-            WeightUnit.convert(localMachineWeight, from: weightUnit, to: activeProfile.preferredWeightUnit)
+        settings.setMachineWeight(
+            WeightUnit.convert(localMachineWeight, from: weightUnit, to: activeProfile.preferredWeightUnit),
+            for: exerciseName
+        )
         if barWeightPresets.contains(localMachineWeight) {
-            customWeight = nil
+            customWeightText = ""
         }
+    }
+
+    private func formatWeight(_ w: Double) -> String {
+        WeightConverter.format(w, unit: weightUnit, includeUnit: false)
     }
 }

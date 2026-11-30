@@ -31,30 +31,21 @@ struct CompletionStatCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
 // MARK: - PR Card
 
-private extension PersonalRecord.Kind {
-    var icon: String {
-        switch self {
-        case .weight: return "scalemass.fill"
-        case .volume: return "chart.bar.fill"
-        }
-    }
-}
-
 /// A card displaying a personal record achievement
 struct PRCard: View {
-    @Environment(\.equipmentLoad) private var load
-    let pr: PersonalRecord
+    let pr: WorkoutPR
+    let weightUnit: WeightUnit
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: pr.kind.icon)
+            Image(systemName: pr.type.icon)
                 .font(.title2)
                 .foregroundStyle(.yellow)
                 .frame(width: 40)
@@ -64,7 +55,7 @@ struct PRCard: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text(pr.kind.displayName)
+                Text(pr.type.displayName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -72,12 +63,12 @@ struct PRCard: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                Text(formatValue(pr.value, for: pr.kind))
+                Text(formatValue(pr.newValue, for: pr.type))
                     .font(.headline)
                     .foregroundStyle(.green)
 
-                if let prev = pr.previous {
-                    Text("was \(formatValue(prev, for: pr.kind))")
+                if let prev = pr.previousValue {
+                    Text("was \(formatValue(prev, for: pr.type))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -89,16 +80,22 @@ struct PRCard: View {
         }
         .padding()
         .background(Color.yellow.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
-    private func formatValue(_ value: Double, for kind: PersonalRecord.Kind) -> String {
-        switch kind {
+    private func formatValue(_ value: Double, for type: WorkoutPR.PRType) -> String {
+        let unit = weightUnit.abbreviation
+        switch type {
         case .weight:
-            return load.text(value)
+            return "\(formatWeight(value)) \(unit)"
         case .volume:
-            return load.volume(value)
+            if value >= 1000 {
+                return String(format: "%.1fK %@", value / 1000, unit)
+            }
+            return "\(formatWeight(value)) \(unit)"
+        case .reps:
+            return "\(Int(value)) reps"
         }
     }
 }
@@ -131,7 +128,6 @@ struct SummarySuccessHeader: View {
 
 /// Grid of workout statistics cards
 struct SummaryStatsGrid: View {
-    @Environment(\.equipmentLoad) private var load
     let workout: Workout
     let estimatedCalories: Int?
     let isEstimatingCalories: Bool
@@ -148,7 +144,7 @@ struct SummaryStatsGrid: View {
 
                 CompletionStatCard(
                     icon: "scalemass.fill",
-                    value: load.volume(workout.totalVolume, showingUnit: false),
+                    value: formatVolume(workout.totalVolume),
                     label: "Volume",
                     color: .purple
                 )
@@ -157,7 +153,7 @@ struct SummaryStatsGrid: View {
             HStack(spacing: 16) {
                 CompletionStatCard(
                     icon: "figure.strengthtraining.traditional",
-                    value: "\(workout.exercises.count)",
+                    value: "\(workout.exercises.filter(\.hasCompletedWorkingSet).count)",
                     label: "Exercises",
                     color: .orange
                 )
@@ -183,69 +179,40 @@ struct SummaryStatsGrid: View {
         }
         return "\(minutes)m"
     }
+
+    private func formatVolume(_ volume: Double) -> String {
+        if volume >= 1000 {
+            return String(format: "%.1fK", volume / 1000)
+        }
+        return "\(Int(volume))"
+    }
 }
 
-// MARK: - AI Summary Section
+// MARK: - Workout Summary Section
 
-/// AI-generated workout summary section
-struct AISummarySection: View {
-    let aiSummary: String?
-    let isGeneratingAISummary: Bool
-
-    /// The summary text, or nil when there is nothing to show (off, failed, or blank).
-    private var text: String? {
-        guard let summary = aiSummary?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !summary.isEmpty else { return nil }
-        return summary
-    }
+struct WorkoutSummarySection: View {
+    let summary: String
 
     var body: some View {
-        if isGeneratingAISummary || text != nil {
-            section
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Summary", systemImage: "text.bubble")
+                .font(.headline)
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private var section: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "text.bubble")
-                    .foregroundStyle(.blue)
-                Text("AI Summary")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.horizontal)
-
-            if isGeneratingAISummary {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Generating summary...")
-                        .foregroundStyle(.secondary)
-                }
-                .padding()
-                .frame(maxWidth: .infinity)
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(12)
-                .padding(.horizontal)
-            } else if let summary = text {
-                Text(summary)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground))
-                    .cornerRadius(12)
-                    .padding(.horizontal)
-            }
-        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.cardFill)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal)
     }
 }
 
-// MARK: - Personal Records Section
-
-/// Section displaying personal records achieved
 struct PersonalRecordsSection: View {
-    let workoutPRs: [PersonalRecord]
+    let workoutPRs: [WorkoutPR]
+    let weightUnit: WeightUnit
 
     var body: some View {
         VStack(spacing: 12) {
@@ -259,7 +226,7 @@ struct PersonalRecordsSection: View {
             .padding(.horizontal)
 
             ForEach(workoutPRs) { pr in
-                PRCard(pr: pr)
+                PRCard(pr: pr, weightUnit: weightUnit)
             }
         }
     }
@@ -300,7 +267,7 @@ struct AppleHealthExportSection: View {
                         .padding()
                         .frame(maxWidth: .infinity)
                         .background(Color.green.opacity(0.1))
-                        .cornerRadius(12)
+                        .clipShape(.rect(cornerRadius: 20))
                         .padding(.horizontal)
                     } else {
                         Button {
@@ -319,7 +286,7 @@ struct AppleHealthExportSection: View {
                             .padding()
                             .background(Color.red)
                             .foregroundStyle(.white)
-                            .cornerRadius(12)
+                            .clipShape(.rect(cornerRadius: 20))
                         }
                         .disabled(isExportingToHealth || isEstimatingCalories)
                         .padding(.horizontal)

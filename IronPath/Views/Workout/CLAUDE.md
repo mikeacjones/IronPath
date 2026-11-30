@@ -4,7 +4,6 @@
 
 | File | What | When to read |
 | ---- | ---- | ------------ |
-| `WorkoutView.swift` | Pre-workout options | Workout start flow |
-| `WorkoutSetupView.swift` | Configure workout generation | AI workout configuration |
-| `WorkoutDetailView.swift` | Review generated workout | Pre-workout review |
-| `WorkoutGenerationLoadingView.swift` | AI generation progress | Loading state UI |
+| `WorkoutView.swift` | Today's planned session, plan status, quick workout entry | Workout start flow |
+| `WorkoutSetupView.swift` | `QuickWorkoutSheet`: one-off workout by focus and time budget | Off-plan workouts |
+| `WorkoutDetailView.swift` | Review a built workout before starting | Pre-workout review |

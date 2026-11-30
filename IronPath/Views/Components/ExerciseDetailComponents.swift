@@ -139,7 +139,7 @@ struct ExerciseHistorySection: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(Color(.systemGray6))
+            .background(Color.cardFill)
             .cornerRadius(isExpanded ? 12 : 12, corners: isExpanded ? [.topLeft, .topRight] : .allCorners)
         }
         .buttonStyle(.plain)
@@ -152,7 +152,6 @@ struct ExerciseHistorySection: View {
                     session: session,
                     dateFormatter: dateFormatter
                 )
-                .equipmentLoad(showing: session.weightUnit)
 
                 if index < history.count - 1 {
                     Divider()
@@ -160,7 +159,7 @@ struct ExerciseHistorySection: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color.cardFill)
         .cornerRadius(12, corners: [.bottomLeft, .bottomRight])
     }
 }
@@ -168,7 +167,6 @@ struct ExerciseHistorySection: View {
 // MARK: - History Session Row
 
 private struct HistorySessionRow: View {
-    @Environment(\.equipmentLoad) private var load
     let session: (date: Date, sets: [ExerciseSet], weightUnit: WeightUnit)
     let dateFormatter: DateFormatter
 
@@ -184,7 +182,7 @@ private struct HistorySessionRow: View {
                         Text("Max")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        WeightText(maxWeight)
+                        Text("\(formatWeight(maxWeight)) \(session.weightUnit.abbreviation)")
                             .font(.subheadline)
                             .fontWeight(.semibold)
                     }
@@ -204,14 +202,15 @@ private struct HistorySessionRow: View {
         .padding(.vertical, 8)
     }
 
-    /// Format sets as "195 lbs×10, 195 lbs×10" style showing weight×reps for each set
+    /// Format sets as "195lbs×10, 195lbs×10" style showing weight×reps for each set
     private func setsBreakdown(_ sets: [ExerciseSet]) -> String {
+        let unit = session.weightUnit.abbreviation
         var breakdown: [String] = []
 
         for set in sets {
             let reps = set.actualReps ?? set.targetReps
             if let weight = set.weight {
-                breakdown.append("\(load.text(weight))×\(reps)")
+                breakdown.append("\(formatWeight(weight))\(unit)×\(reps)")
             } else {
                 breakdown.append("\(reps) reps")
             }

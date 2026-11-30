@@ -12,13 +12,17 @@ struct TimedSetRow: View {
     let onUpdate: (ExerciseSet) -> Void
     let onDurationChanged: ((Int, TimeInterval) -> Void)?
     let onAddedWeightChanged: ((Int, Double?) -> Void)?
-    let onLog: (SetLogging.Event) -> Void
+    let suppressRestTimer: Bool
+    let isLastSet: Bool
+    let onSetCompleted: (() -> Void)?
     let isLiveWorkout: Bool
     let isPendingWorkout: Bool
+    let weightUnit: WeightUnit
 
     @Environment(DependencyContainer.self) private var dependencies
-    @State private var addedWeight: Double?
+    @State private var addedWeightString: String = ""
     @State private var secondsString: String = ""
+    @State private var restTimerManager = RestTimerManager.shared
 
     private var timedConfig: TimedSetConfig? {
         self.set.timedSetConfig
@@ -50,7 +54,8 @@ struct TimedSetRow: View {
             } else {
                 // Show input fields for planning
                 AddedWeightInputView(
-                    weight: $addedWeight,
+                    weight: $addedWeightString,
+                    weightUnitOverride: weightUnit,
                     onWeightChanged: { newWeight in
                         // Propagate to subsequent sets
                         onAddedWeightChanged?(setIndex, newWeight)
@@ -85,7 +90,7 @@ struct TimedSetRow: View {
             }
         }
         .padding()
-        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.1) : Color(.systemBackground))
+        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.12) : Color.clear)
         .onAppear {
             initializeFields()
         }
@@ -98,8 +103,18 @@ struct TimedSetRow: View {
             }
         }
         .onChange(of: set.timedSetConfig?.addedWeight) { _, newWeight in
-            if !isCompleted, addedWeight != newWeight {
-                addedWeight = newWeight
+            // Compare values, not text, so a trailing "." typed since the edit is kept.
+            if !isCompleted {
+                let shown = WeightConverter.parse(addedWeightString)
+                let same: Bool
+                switch (shown, newWeight) {
+                case let (shown?, newWeight?): same = abs(shown - newWeight) <= 0.0001
+                case (nil, nil): same = true
+                default: same = false
+                }
+                if !same {
+                    addedWeightString = newWeight.map { formatWeight($0) } ?? ""
+                }
             }
         }
     }
@@ -126,7 +141,7 @@ struct TimedSetRow: View {
                 if let weight = config.addedWeight, weight > 0 {
                     Text("•")
                         .foregroundStyle(.secondary)
-                    WeightText(weight)
+                    Text("\(formatWeight(weight)) \(weightUnit.abbreviation)")
                         .font(.body)
                 }
             }
@@ -137,15 +152,24 @@ struct TimedSetRow: View {
 
     private func initializeFields() {
         if let config = timedConfig {
-            addedWeight = config.addedWeight
+            if let weight = config.addedWeight {
+                addedWeightString = formatWeight(weight)
+            }
             secondsString = "\(Int(config.targetDuration))"
         }
     }
 
     private func uncompleteSet() {
         if isCompleted {
-            onLog(.uncomplete())
+            var updatedSet = set
+            updatedSet.completedAt = nil
+            updatedSet.timedSetConfig?.actualDuration = nil
+            onUpdate(updatedSet)
         }
+    }
+
+    private func formatWeight(_ weight: Double) -> String {
+        WeightConverter.format(weight, unit: weightUnit, includeUnit: false, usesGrouping: false)
     }
 }
 
@@ -158,8 +182,9 @@ struct ExerciseTimerView: View {
     let exerciseName: String
     let setNumber: Int
     let targetDuration: TimeInterval
-    let onStart: () -> Void
     let onTimerComplete: (TimeInterval) -> Void
+
+    @State private var restTimerManager = RestTimerManager.shared
 
     private var isOverTarget: Bool {
         timerManager.elapsedTime > targetDuration
@@ -199,8 +224,10 @@ struct ExerciseTimerView: View {
 
     private var startTimerButton: some View {
         Button {
-            // Starting the next set early ends any rest
-            onStart()
+            // Cancel rest timer if it's running (user is starting next set early)
+            if restTimerManager.isActive {
+                restTimerManager.skipTimer()
+            }
 
             timerManager.startCountdown(
                 exerciseName: exerciseName,
@@ -220,7 +247,7 @@ struct ExerciseTimerView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.glassProminent)
         .tint(.cyan)
     }
 
@@ -241,7 +268,7 @@ struct ExerciseTimerView: View {
                     .font(.caption)
                     .fontWeight(.medium)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.small)
         }
     }
@@ -295,7 +322,7 @@ struct ExerciseTimerView: View {
                 .font(.caption)
                 .fontWeight(.medium)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.glassProminent)
         .tint(.red)
         .controlSize(.small)
     }

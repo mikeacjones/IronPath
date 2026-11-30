@@ -34,7 +34,7 @@ struct SupersetGroupContent: View {
             exercisesList
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(groupColor.opacity(0.3), lineWidth: 1.5)
         )
     }
