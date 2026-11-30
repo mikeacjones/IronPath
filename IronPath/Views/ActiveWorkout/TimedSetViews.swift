@@ -90,7 +90,7 @@ struct TimedSetRow: View {
             }
         }
         .padding()
-        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.1) : Color(.systemBackground))
+        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.12) : Color.clear)
         .onAppear {
             initializeFields()
         }
@@ -259,7 +259,7 @@ struct ExerciseTimerView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.glassProminent)
         .tint(.cyan)
     }
 
@@ -280,7 +280,7 @@ struct ExerciseTimerView: View {
                     .font(.caption)
                     .fontWeight(.medium)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.small)
         }
     }
@@ -334,7 +334,7 @@ struct ExerciseTimerView: View {
                 .font(.caption)
                 .fontWeight(.medium)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.glassProminent)
         .tint(.red)
         .controlSize(.small)
     }

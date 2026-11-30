@@ -33,17 +33,19 @@ struct GlobalRestTimerBar: View {
     @State private var showingRestTimeEditor = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             timerIcon
             timerInfo
-            Spacer()
+            Spacer(minLength: 4)
             timeDisplay
+                .fixedSize()
             controlButtons
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(timerBackground)
-        .overlay(progressOverlay, alignment: .leading)
+        .background(alignment: .leading) { progressOverlay }
+        .clipShape(.rect(cornerRadius: SurfaceMetrics.floatingRadius))
+        .glassSurface(tint: .blue.opacity(0.18))
         .sheet(isPresented: $showingRestTimeEditor) {
             RestTimeEditorSheet(
                 isPresented: $showingRestTimeEditor,
@@ -100,10 +102,13 @@ struct GlobalRestTimerBar: View {
                 timerManager.addTime(30)
             } label: {
                 Text("+30s")
+                    .lineLimit(1)
+                    .fixedSize()
                     .font(.caption)
                     .fontWeight(.medium)
             }
             .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
 
             Button {
@@ -113,22 +118,15 @@ struct GlobalRestTimerBar: View {
                     .font(.caption)
             }
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
         }
-    }
-
-    private var timerBackground: some View {
-        LinearGradient(
-            colors: [Color.blue.opacity(0.15), Color.blue.opacity(0.05)],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
     }
 
     private var progressOverlay: some View {
         GeometryReader { geometry in
             Rectangle()
-                .fill(Color.blue.opacity(0.3))
+                .fill(Color.blue.opacity(0.22))
                 .frame(width: geometry.size.width * timerManager.progress, alignment: .leading)
         }
         .allowsHitTesting(false)
@@ -178,11 +176,7 @@ struct RestCompleteBanner: View {
             }
         }
         .padding()
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.green)
-                .shadow(color: .black.opacity(0.2), radius: 10, y: 5)
-        )
+        .glassSurface(tint: .green)
         .padding(.horizontal)
         .padding(.top, 8)
     }

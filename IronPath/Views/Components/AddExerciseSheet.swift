@@ -97,7 +97,6 @@ struct AddExerciseSheet: View {
                             .padding(.horizontal)
                             .padding(.vertical, 8)
                         }
-                        .background(Color(.systemGroupedBackground))
 
                         // Exercise list
                         List(filteredExercises) { exercise in
@@ -117,7 +116,7 @@ struct AddExerciseSheet: View {
                                                     .padding(.vertical, 2)
                                                     .background(Color.purple)
                                                     .foregroundStyle(.white)
-                                                    .cornerRadius(4)
+                                                    .clipShape(.rect(cornerRadius: 6))
                                             }
                                         }
                                         Text("\(exercise.equipment.rawValue) • \(exercise.primaryMuscleGroups.map { $0.rawValue }.joined(separator: ", "))")

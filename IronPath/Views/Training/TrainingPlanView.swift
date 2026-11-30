@@ -61,7 +61,7 @@ struct TrainingPlanView: View {
                             ForEach(0..<plan.daysPerWeek, id: \.self) { day in
                                 let slot = SessionSlot(week: week, day: day)
                                 Circle()
-                                    .fill(completed.contains(slot) ? Color.green : (plan.skippedSlots.contains(slot) ? Color.gray.opacity(0.4) : (slot == next ? Color.blue : Color(.systemGray5))))
+                                    .fill(completed.contains(slot) ? Color.green : (plan.skippedSlots.contains(slot) ? Color.gray.opacity(0.4) : (slot == next ? Color.blue : Color.chipFill)))
                                     .frame(width: 10, height: 10)
                             }
                         }
@@ -165,7 +165,7 @@ private struct VolumeRow: View {
                 let maxValue = Double(max(landmarks.mrv, 1))
                 let width = proxy.size.width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color(.systemGray5))
+                    Capsule().fill(Color.chipFill)
                     Rectangle()
                         .fill(Color.green.opacity(0.25))
                         .frame(width: width * Double(landmarks.mavHigh - landmarks.mavLow) / maxValue)

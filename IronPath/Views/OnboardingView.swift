@@ -74,8 +74,9 @@ struct OnboardingView: View {
                 .onChange(of: currentStep) { _, _ in
                     isTextFieldFocused = false
                 }
-
-                navigationButtons
+                .safeAreaBar(edge: .bottom) {
+                    navigationButtons
+                }
             }
             .navigationTitle("Welcome to IronPath")
             .sheet(isPresented: $showingMachineSelection) {
@@ -96,7 +97,8 @@ struct OnboardingView: View {
                         currentStep -= 1
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
+                .controlSize(.large)
             }
 
             Spacer()
@@ -110,10 +112,12 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
             .disabled(!canProceed)
         }
-        .padding()
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 
     private var canProceed: Bool {

@@ -75,8 +75,8 @@ struct WorkoutCalendarView: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
         .onChange(of: selectedDate) { _, newValue in
             // Update displayed month when selection changes
             if !Calendar.current.isDate(newValue, equalTo: displayedMonth, toGranularity: .month) {
@@ -197,8 +197,8 @@ struct StatCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 12))
     }
 }
 
@@ -278,9 +278,7 @@ struct WorkoutHistoryCard: View {
                 .lineLimit(1)
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .background(Color.solidCardFill, in: .rect(cornerRadius: 20))
     }
 }
 

@@ -221,9 +221,9 @@ struct AdvancedSetRowView: View {
                 )
             }
         }
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(borderColor, lineWidth: borderWidth)
         )
         .onChange(of: set.isCompleted) { _, completed in

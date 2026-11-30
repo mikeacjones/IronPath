@@ -70,8 +70,8 @@ struct EquipmentSelectionCards: View {
                         }
                     }
                     .padding()
-                    .background(selectedEquipment.contains(standardEquipment) ? Color.blue.opacity(0.2) : Color(.systemGray6))
-                    .cornerRadius(12)
+                    .background(selectedEquipment.contains(standardEquipment) ? Color.blue.opacity(0.2) : Color.cardFill)
+                    .clipShape(.rect(cornerRadius: 20))
                 }
                 .buttonStyle(.plain)
             }
@@ -215,8 +215,8 @@ struct MachineSelectionButton: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(!selectedMachines.isEmpty ? Color.blue.opacity(0.2) : Color(.systemGray6))
-            .cornerRadius(12)
+            .background(!selectedMachines.isEmpty ? Color.blue.opacity(0.2) : Color.cardFill)
+            .clipShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
     }

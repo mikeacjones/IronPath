@@ -228,11 +228,11 @@ private struct ExerciseCardWrapper: View {
             onAddNewExerciseToGroup: onAddNewExerciseToGroup,
             onUngroupExercises: onUngroupExercises
         )
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
+        .background(Color.solidCardFill)
+        .clipShape(.rect(cornerRadius: 20))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isElevated ? Color.blue : Color(.systemGray4), lineWidth: isElevated ? 2 : 1)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(isElevated ? Color.blue : Color.clear, lineWidth: 2)
         )
         .shadow(
             color: isElevated ? .black.opacity(0.2) : .black.opacity(0.05),

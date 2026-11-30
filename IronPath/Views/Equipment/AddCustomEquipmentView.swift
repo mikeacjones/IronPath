@@ -99,7 +99,7 @@ struct AddCustomEquipmentView: View {
                                     .font(.title2)
                                     .frame(width: 44, height: 44)
                                     .background(selectedIcon == icon ? Color.blue.opacity(0.2) : Color.clear)
-                                    .cornerRadius(8)
+                                    .clipShape(.rect(cornerRadius: 12))
                             }
                             .buttonStyle(.plain)
                         }

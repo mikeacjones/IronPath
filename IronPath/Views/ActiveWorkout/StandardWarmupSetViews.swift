@@ -73,7 +73,7 @@ struct StandardSetRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             VStack(spacing: 2) {
                 Text("Set \(displayNumber)")
                     .font(.headline)
@@ -124,7 +124,7 @@ struct StandardSetRow: View {
             }
         }
         .padding()
-        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.1) : Color(.systemBackground))
+        .background(isCompleted || !isLiveWorkout ? Color.green.opacity(0.12) : Color.clear)
         .sheet(isPresented: $showPlateCalculator) {
             if equipment == .cables {
                 CableWeightCalculatorView(
@@ -233,7 +233,7 @@ struct WarmupSetRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             VStack(spacing: 2) {
                 Image(systemName: "flame")
                     .foregroundStyle(.orange)

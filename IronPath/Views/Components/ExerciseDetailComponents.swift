@@ -139,7 +139,7 @@ struct ExerciseHistorySection: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(Color(.systemGray6))
+            .background(Color.cardFill)
             .cornerRadius(isExpanded ? 12 : 12, corners: isExpanded ? [.topLeft, .topRight] : .allCorners)
         }
         .buttonStyle(.plain)
@@ -159,7 +159,7 @@ struct ExerciseHistorySection: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
+        .background(Color.cardFill)
         .cornerRadius(12, corners: [.bottomLeft, .bottomRight])
     }
 }

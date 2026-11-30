@@ -79,7 +79,7 @@ struct FreeWeightsEditor: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color.orange.opacity(0.1))
-                        .cornerRadius(8)
+                        .clipShape(.rect(cornerRadius: 12))
                     }
                 }
             }
@@ -105,8 +105,8 @@ struct FreeWeightsEditor: View {
                                 .font(.caption)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
-                                .background(Color(.secondarySystemBackground))
-                                .cornerRadius(16)
+                                .background(Color.cardFill)
+                                .clipShape(.rect(cornerRadius: 20))
                         }
                         .buttonStyle(.plain)
                     }

@@ -95,9 +95,9 @@ struct GymProfileEditorView: View {
                                     .font(.title2)
                                     .frame(width: 44, height: 44)
                                     .background(selectedIcon == icon ? Color.blue.opacity(0.2) : Color.clear)
-                                    .cornerRadius(8)
+                                    .clipShape(.rect(cornerRadius: 12))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 8)
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
                                             .stroke(selectedIcon == icon ? Color.blue : Color.clear, lineWidth: 2)
                                     )
                             }

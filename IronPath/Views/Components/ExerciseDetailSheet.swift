@@ -61,6 +61,7 @@ struct ExerciseDetailSheet: View {
                 }
                 .padding(.vertical)
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(viewModel.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -135,7 +136,7 @@ struct ExerciseDetailSheet: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.blue.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("exercise_prescription")
             }
@@ -162,8 +163,8 @@ struct ExerciseDetailSheet: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(Color(.systemGray6))
-            .cornerRadius(8)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 12))
             .padding(.horizontal)
         }
     }
@@ -188,7 +189,7 @@ struct ExerciseDetailSheet: View {
             }
             .padding()
             .background(Color.yellow.opacity(0.1))
-            .cornerRadius(12)
+            .clipShape(.rect(cornerRadius: 20))
             .padding(.horizontal)
         }
     }
@@ -297,7 +298,7 @@ struct ExerciseDetailSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(Color.blue.opacity(0.1))
-                .cornerRadius(10)
+                .clipShape(.rect(cornerRadius: 14))
             }
 
             Button {
@@ -313,7 +314,7 @@ struct ExerciseDetailSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .background(Color.purple.opacity(0.1))
-                .cornerRadius(10)
+                .clipShape(.rect(cornerRadius: 14))
             }
         }
         .padding(.horizontal)
@@ -343,8 +344,8 @@ struct ExerciseDetailSheet: View {
                 }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
@@ -364,7 +365,7 @@ struct ExerciseDetailSheet: View {
                 .foregroundStyle(.white)
                 .padding()
                 .background(viewModel.groupInfo?.group.groupType.swiftUIColor ?? .blue)
-                .cornerRadius(12)
+                .clipShape(.rect(cornerRadius: 20))
             }
             .padding(.horizontal)
         }

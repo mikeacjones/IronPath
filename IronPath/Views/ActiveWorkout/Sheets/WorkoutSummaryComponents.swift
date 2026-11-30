@@ -31,8 +31,8 @@ struct CompletionStatCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
@@ -80,7 +80,7 @@ struct PRCard: View {
         }
         .padding()
         .background(Color.yellow.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
@@ -204,8 +204,8 @@ struct WorkoutSummarySection: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(Color.cardFill)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.horizontal)
     }
 }
@@ -267,7 +267,7 @@ struct AppleHealthExportSection: View {
                         .padding()
                         .frame(maxWidth: .infinity)
                         .background(Color.green.opacity(0.1))
-                        .cornerRadius(12)
+                        .clipShape(.rect(cornerRadius: 20))
                         .padding(.horizontal)
                     } else {
                         Button {
@@ -286,7 +286,7 @@ struct AppleHealthExportSection: View {
                             .padding()
                             .background(Color.red)
                             .foregroundStyle(.white)
-                            .cornerRadius(12)
+                            .clipShape(.rect(cornerRadius: 20))
                         }
                         .disabled(isExportingToHealth || isEstimatingCalories)
                         .padding(.horizontal)

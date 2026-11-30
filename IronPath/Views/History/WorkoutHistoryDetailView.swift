@@ -91,7 +91,7 @@ private struct DeloadBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.green.opacity(0.15))
         .foregroundStyle(.green)
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
@@ -141,8 +141,8 @@ private struct WorkoutSummaryHeader: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 
     private func formatVolume(_ volume: Double, unit: WeightUnit) -> String {
@@ -198,9 +198,7 @@ struct WorkoutHistoryExerciseCard: View {
             }
         }
         .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .background(Color.solidCardFill, in: .rect(cornerRadius: 20))
     }
 }
 

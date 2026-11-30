@@ -54,19 +54,8 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         ZStack {
-            VStack(spacing: 0) {
-                // Timer header
-                WorkoutTimerHeader(
-                    startTime: viewModel.workoutStartTime,
-                    completedCount: viewModel.completedExercisesCount,
-                    totalCount: viewModel.totalExercisesCount
-                )
-
-                // Global rest timer (visible when timer is active)
-                // Isolated in its own view to prevent re-renders from affecting exercise list
-                RestTimerBarContainer()
-
-                // Exercise list
+                // Exercise list. The header, rest timer and Finish bar float
+                // above it as glass; the list scrolls underneath them.
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         DraggableExerciseList(
@@ -110,9 +99,8 @@ struct ActiveWorkoutView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color(.systemGray6))
                             .foregroundStyle(.blue)
-                            .cornerRadius(12)
+                            .cardSurface()
                         }
 
                         // Create Superset button (only show if there are 2+ ungrouped exercises)
@@ -128,17 +116,31 @@ struct ActiveWorkoutView: View {
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding()
-                                .background(Color(.systemGray6))
                                 .foregroundStyle(.purple)
-                                .cornerRadius(12)
+                                .cardSurface()
                             }
                         }
                     }
                     .padding()
                 }
+                .screenBackdrop()
+                .safeAreaBar(edge: .top) {
+                    VStack(spacing: 8) {
+                        // Timer header
+                        WorkoutTimerHeader(
+                            startTime: viewModel.workoutStartTime,
+                            completedCount: viewModel.completedExercisesCount,
+                            totalCount: viewModel.totalExercisesCount
+                        )
 
-                // Finish button
-                VStack {
+                        // Global rest timer (visible when timer is active)
+                        // Isolated in its own view to prevent re-renders from affecting exercise list
+                        RestTimerBarContainer()
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom, 4)
+                }
+                .bottomActionBar {
                     Button {
                         if viewModel.allExercisesCompleted {
                             viewModel.finishWorkout()
@@ -152,7 +154,7 @@ struct ActiveWorkoutView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .tint(viewModel.allExercisesCompleted ? .green : .blue)
                     .disabled(viewModel.isFinishing)
@@ -170,9 +172,6 @@ struct ActiveWorkoutView: View {
                              : "No working sets are logged yet, so there's nothing to save.")
                     }
                 }
-                .padding()
-                .background(Color(.systemBackground))
-            }
 
             // Rest complete banner overlay (isolated to prevent re-renders)
             RestCompleteBannerContainer()

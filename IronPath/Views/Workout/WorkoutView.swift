@@ -53,14 +53,15 @@ struct WorkoutView: View {
                                 CreatePlanCard { showPlanSetup = true }
                             }
 
-                            VStack(spacing: 12) {
+                            GlassEffectContainer(spacing: 12) {
+                              VStack(spacing: 12) {
                                 Button {
                                     showQuickWorkout = true
                                 } label: {
                                     Label("Quick Workout", systemImage: "bolt.fill")
                                         .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.glass)
                                 .controlSize(.large)
                                 .accessibilityIdentifier("quick_workout_button")
 
@@ -70,15 +71,18 @@ struct WorkoutView: View {
                                     Label("Build Your Own", systemImage: "hammer")
                                         .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.glass)
                                 .controlSize(.large)
                                 .accessibilityIdentifier("build_your_own_button")
+                              }
                             }
                         }
                         .padding()
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackdrop()
             .navigationTitle("Workout")
             .toolbar {
                 if planManager.plan != nil && pendingWorkout == nil {
@@ -170,14 +174,13 @@ private struct CreatePlanCard: View {
                 Label("Create Plan", systemImage: "sparkles.rectangle.stack")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
             .accessibilityIdentifier("create_plan_button")
         }
         .padding()
         .frame(maxWidth: .infinity)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .cardSurface(fill: .solidCardFill)
     }
 }
 
@@ -240,13 +243,13 @@ private struct PlanSessionCard: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Button("Deload Now") { manager.deloadNow() }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                             .tint(.orange)
                             .accessibilityIdentifier("deload_now_button")
                     }
                     .padding(12)
                     .background(Color.orange.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
 
                 Button {
@@ -255,7 +258,7 @@ private struct PlanSessionCard: View {
                     Label("Start Today's Session", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("start_plan_session_button")
 
@@ -281,7 +284,7 @@ private struct PlanSessionCard: View {
                         Label("Start Next Mesocycle", systemImage: "arrow.clockwise")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("start_next_mesocycle_button")
                 }
@@ -289,7 +292,6 @@ private struct PlanSessionCard: View {
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .cardSurface(fill: .solidCardFill)
     }
 }

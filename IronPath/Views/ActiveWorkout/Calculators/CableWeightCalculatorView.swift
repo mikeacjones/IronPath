@@ -84,7 +84,7 @@ struct CableWeightCalculatorView: View {
                                                 .padding(.vertical, 2)
                                                 .background(Color.blue)
                                                 .foregroundStyle(.white)
-                                                .cornerRadius(4)
+                                                .clipShape(.rect(cornerRadius: 6))
                                         }
                                     }
                                     Text(config.stackDescription(unit: weightUnit))
@@ -102,8 +102,8 @@ struct CableWeightCalculatorView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding()
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+                        .background(Color.cardFill)
+                        .clipShape(.rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal)
@@ -175,8 +175,8 @@ struct CableWeightCalculatorView: View {
                                             }
                                             .padding(.vertical, 6)
                                             .frame(maxWidth: .infinity)
-                                            .background(Color(.systemGray6))
-                                            .cornerRadius(6)
+                                            .background(Color.cardFill)
+                                            .clipShape(.rect(cornerRadius: 8))
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -284,9 +284,9 @@ struct CableWeightButton: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(isSelected ? Color.blue : Color(.systemGray6))
+        .background(isSelected ? Color.blue : Color.cardFill)
         .foregroundStyle(isSelected ? .white : .primary)
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
     }
 
     private func formatWeight(_ w: Double) -> String {
@@ -325,8 +325,8 @@ struct WeightOptionRow: View {
             }
         }
         .padding()
-        .background(isSelected ? Color.green.opacity(0.1) : Color(.systemGray6))
-        .cornerRadius(12)
+        .background(isSelected ? Color.green.opacity(0.1) : Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 
     private func formatWeight(_ w: Double) -> String {

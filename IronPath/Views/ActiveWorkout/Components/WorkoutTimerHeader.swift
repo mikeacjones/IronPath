@@ -46,8 +46,9 @@ struct WorkoutTimerHeader: View {
                     .fontWeight(.bold)
             }
         }
-        .padding()
-        .background(Color(.systemGroupedBackground))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .glassSurface()
         .onAppear {
             elapsedTime = Date().timeIntervalSince(startTime)
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in

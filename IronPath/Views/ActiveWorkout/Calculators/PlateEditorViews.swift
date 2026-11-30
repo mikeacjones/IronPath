@@ -195,8 +195,8 @@ struct PlateRowEditor: View {
                 .frame(width: 50)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(Color(.systemGray6))
-                .cornerRadius(6)
+                .background(Color.cardFill)
+                .clipShape(.rect(cornerRadius: 8))
                 .focused($isFocused)
                 .onChange(of: isFocused) { _, focused in
                     if !focused {
@@ -254,11 +254,11 @@ struct PlateVisual: View {
     }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(plateColor)
             .frame(width: 12, height: plateHeight)
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .stroke(Color.black.opacity(0.3), lineWidth: 1)
             )
     }

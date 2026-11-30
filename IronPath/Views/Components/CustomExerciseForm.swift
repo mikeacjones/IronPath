@@ -136,9 +136,9 @@ struct MuscleChipGrid: View {
                         .font(.caption)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(isSelected ? Color.blue : Color(.systemGray6))
+                        .background(isSelected ? Color.blue : Color.cardFill)
                         .foregroundStyle(isSelected ? .white : .primary)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])

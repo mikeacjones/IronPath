@@ -4,33 +4,29 @@ import SwiftUI
 
 /// The main tab navigation container for the app
 struct MainTabView: View {
-    @State private var selectedTab = 0
+    private enum AppTab: Hashable {
+        case workout, history, progress, profile
+    }
+
+    @State private var selectedTab: AppTab = .workout
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            WorkoutView()
-                .tabItem {
-                    Label("Workout", systemImage: "figure.strengthtraining.traditional")
-                }
-                .tag(0)
+            Tab("Workout", systemImage: "figure.strengthtraining.traditional", value: AppTab.workout) {
+                WorkoutView()
+            }
 
-            HistoryView()
-                .tabItem {
-                    Label("History", systemImage: "calendar")
-                }
-                .tag(1)
+            Tab("History", systemImage: "calendar", value: AppTab.history) {
+                HistoryView()
+            }
 
-            ProgressTabView()
-                .tabItem {
-                    Label("Progress", systemImage: "chart.line.uptrend.xyaxis")
-                }
-                .tag(2)
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
+                ProgressTabView()
+            }
 
-            ProfileView()
-                .tabItem {
-                    Label("Profile", systemImage: "person.circle")
-                }
-                .tag(3)
+            Tab("Profile", systemImage: "person.circle", value: AppTab.profile) {
+                ProfileView()
+            }
         }
     }
 }

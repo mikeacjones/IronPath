@@ -165,7 +165,7 @@ struct VolumeChartView: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
 
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .fill(Color.blue.gradient)
                                 .frame(height: max(20, CGFloat(data.volume / maxVolume) * 120))
 
@@ -180,8 +180,8 @@ struct VolumeChartView: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 
     private func formatWeek(_ date: Date) -> String {
@@ -235,8 +235,8 @@ struct PRSectionView: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }
 
@@ -331,8 +331,7 @@ struct ExerciseProgressSection: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding()
-                .background(Color(.systemBackground))
-                .cornerRadius(8)
+                .background(Color.chipFill, in: .rect(cornerRadius: 14))
             }
 
             if let exerciseName = selectedExercise {
@@ -373,7 +372,7 @@ struct ExerciseProgressSection: View {
             }
         }
         .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }

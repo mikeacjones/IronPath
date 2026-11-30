@@ -196,8 +196,8 @@ struct GroupExerciseRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(8)
+        .background(Color.cardFill)
+        .clipShape(.rect(cornerRadius: 12))
     }
 
     private var progressIndicator: some View {

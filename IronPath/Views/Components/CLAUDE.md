@@ -16,3 +16,4 @@
 | `EquipmentSelectionComponents.swift` | Equipment picker components | Equipment selection UI |
 | `WeightInputField.swift` | Weight input with formatting | Weight entry component |
 | `SharedComponents.swift` | Misc shared UI components | Common UI elements |
+| `SurfaceStyles.swift` | Shared surfaces: `cardSurface`, `selectableCardSurface`, `glassSurface`, `screenBackdrop`, `bottomActionBar`, `Color.cardFill`/`chipFill`/`solidCardFill` | Styling a card, chip, floating bar or banner; do not hand-roll fills or corner radii |

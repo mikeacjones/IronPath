@@ -73,15 +73,14 @@ struct WorkoutDetailView: View {
                             .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(Color.white.opacity(0.2))
-                            .cornerRadius(8)
+                            .background(Color.white.opacity(0.2), in: .capsule)
                         }
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.green)
                     .foregroundStyle(.white)
-                    .cornerRadius(12)
+                    .clipShape(.rect(cornerRadius: 20))
                     .padding(.horizontal)
                 }
 
@@ -131,9 +130,8 @@ struct WorkoutDetailView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color(.systemGray6))
                         .foregroundStyle(.blue)
-                        .cornerRadius(12)
+                        .cardSurface()
                     }
 
                     // Create Superset button (only show if there are 2+ ungrouped exercises)
@@ -149,34 +147,37 @@ struct WorkoutDetailView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color(.systemGray6))
                             .foregroundStyle(.purple)
-                            .cornerRadius(12)
+                            .cardSurface()
                         }
                     }
                 }
                 .padding(.horizontal)
+            }
+            .padding(.bottom)
+        }
+        .bottomActionBar {
+            GlassEffectContainer(spacing: 12) {
+                HStack(spacing: 12) {
+                    Button(role: .destructive) {
+                        onRegenerate()
+                    } label: {
+                        Text("Discard")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .accessibilityLabel("Discard Workout")
 
-                VStack(spacing: 12) {
                     Button {
                         onStartWorkout(workout)
                     } label: {
                         Text("Start Workout")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-
-                    Button {
-                        onRegenerate()
-                    } label: {
-                        Text("Discard Workout")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.large)
                 }
-                .padding()
             }
         }
         .sheet(item: $selectedExercise) { exercise in

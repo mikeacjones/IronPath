@@ -228,9 +228,9 @@ struct PlateCalculatorView: View {
                             .frame(minWidth: 44)
                             .padding(.vertical, 8)
                             .padding(.horizontal, 12)
-                            .background(localMachineWeight == weight ? Color.blue : Color(.systemGray5))
+                            .background(localMachineWeight == weight ? Color.blue : Color.chipFill)
                             .foregroundStyle(localMachineWeight == weight ? .white : .primary)
-                            .cornerRadius(8)
+                            .clipShape(.rect(cornerRadius: 12))
                     }
                 }
             }
@@ -315,8 +315,8 @@ struct PlateCalculatorView: View {
                 }
             }
             .padding()
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 20))
             .padding(.horizontal)
 
             if let diff = plateDifference {
@@ -349,7 +349,7 @@ struct PlateCalculatorView: View {
         }
         .padding()
         .background(isAddingPlates ? Color.green.opacity(0.1) : Color.orange.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
         .padding(.horizontal)
     }
 
@@ -399,8 +399,8 @@ struct PlateCalculatorView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
+            .background(Color.cardFill)
+            .clipShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
         .padding(.horizontal)

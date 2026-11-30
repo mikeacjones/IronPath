@@ -76,9 +76,9 @@ struct WeightInputView: View {
                 TextField("Weight", text: $weight)
                     .keyboardType(.decimalPad)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 70)
+                    .frame(width: 64)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .stroke(isInvalidCableWeight ? Color.orange : Color.clear, lineWidth: 2)
                     )
                     .onChange(of: weight) { _, newValue in
@@ -88,6 +88,8 @@ struct WeightInputView: View {
                     }
                 Text(weightUnit.abbreviation)
                     .font(.caption)
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(.secondary)
 
                 if showCalcButton {
@@ -131,7 +133,7 @@ struct RepsInputView: View {
             TextField("Reps", text: $reps)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 50)
+                .frame(width: 46)
                 .onChange(of: reps) { _, newValue in
                     if let repsValue = Int(newValue) {
                         onRepsChanged(repsValue)
@@ -140,6 +142,8 @@ struct RepsInputView: View {
             Text("× \(targetReps)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 }

@@ -53,6 +53,6 @@ struct SupersetHeaderView: View {
         }
         .padding()
         .background(groupInfo.group.groupType.swiftUIColor.opacity(0.1))
-        .cornerRadius(12)
+        .clipShape(.rect(cornerRadius: 20))
     }
 }

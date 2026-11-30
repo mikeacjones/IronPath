@@ -86,10 +86,10 @@ private struct FocusCard: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(isSelected ? Color.blue.opacity(0.2) : Color(.systemGray6))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(isSelected ? Color.blue.opacity(0.2) : Color.cardFill)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
             )
         }
