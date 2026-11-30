@@ -230,10 +230,13 @@ struct AdvancedSetRowView: View {
             isCompleted = completed
         }
         .onChange(of: set.weight) { _, newWeight in
+            // Compare values, not text. This fires a moment after the field's own edit
+            // reached the model; by then the lifter may have typed a trailing "." that
+            // still reads as the same number, and rewriting the text would drop it.
             if !isCompleted, let newWeight = newWeight {
-                let newWeightString = formatWeight(newWeight)
-                if weight != newWeightString {
-                    weight = newWeightString
+                let shown = WeightConverter.parse(weight)
+                if shown.map({ abs($0 - newWeight) > 0.0001 }) ?? true {
+                    weight = formatWeight(newWeight)
                 }
             }
         }

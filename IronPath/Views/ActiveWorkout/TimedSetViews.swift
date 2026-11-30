@@ -103,10 +103,17 @@ struct TimedSetRow: View {
             }
         }
         .onChange(of: set.timedSetConfig?.addedWeight) { _, newWeight in
+            // Compare values, not text, so a trailing "." typed since the edit is kept.
             if !isCompleted {
-                let newWeightString = newWeight.map { formatWeight($0) } ?? ""
-                if addedWeightString != newWeightString {
-                    addedWeightString = newWeightString
+                let shown = WeightConverter.parse(addedWeightString)
+                let same: Bool
+                switch (shown, newWeight) {
+                case let (shown?, newWeight?): same = abs(shown - newWeight) <= 0.0001
+                case (nil, nil): same = true
+                default: same = false
+                }
+                if !same {
+                    addedWeightString = newWeight.map { formatWeight($0) } ?? ""
                 }
             }
         }
