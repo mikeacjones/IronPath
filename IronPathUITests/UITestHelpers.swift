@@ -43,7 +43,14 @@ extension XCUIApplication {
         search.typeText(text)
         let row = buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rowPrefix)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), file: file, line: line)
+        // Picking an exercise closes the picker. Start Workout also exists behind the open
+        // picker, so wait for the picker itself to go, and tap again if the first tap landed
+        // while the results were still settling under the keyboard.
         row.tap()
+        if !search.waitForNonExistence(timeout: 3), row.exists {
+            row.tap()
+        }
+        XCTAssertTrue(search.waitForNonExistence(timeout: 5), "the exercise picker should close", file: file, line: line)
         XCTAssertTrue(buttons["Start Workout"].waitForExistence(timeout: 5), file: file, line: line)
     }
 
@@ -64,6 +71,9 @@ extension XCUIApplication {
         }
         XCTAssertTrue(kg.isSelected, "Kilograms should be selected before saving", file: file, line: line)
         save.tap()
+        if !save.waitForNonExistence(timeout: 3), save.exists {
+            save.tap()
+        }
         XCTAssertTrue(save.waitForNonExistence(timeout: 5), "the gym profile editor should close on Save", file: file, line: line)
     }
 
