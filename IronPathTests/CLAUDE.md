@@ -4,6 +4,7 @@
 
 | File | What | When to read |
 | ---- | ---- | ------------ |
+| `EquipmentLoadTests.swift` | Loadable weights, breakdowns, plate changes and cross-unit behaviour (Swift Testing) | Changing rounding or the calculators |
 | `ExerciseSetCompletionTests.swift` | Set completion rules per set type | Changing what counts as a completed set |
 | `GymProfileUnitConversionTests.swift` | Gym profile lb/kg conversion | Changing unit handling in gym profiles |
 | `ImportTests.swift` | CSV tokenizer, FitBod parsing, duplicate skipping | Changing import |

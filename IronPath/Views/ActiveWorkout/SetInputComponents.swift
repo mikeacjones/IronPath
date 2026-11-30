@@ -51,23 +51,25 @@ struct WeightInputView: View {
         equipment == .cables ? "slider.horizontal.3" : "circle.grid.2x2"
     }
 
+    /// The cable stack in the unit this row shows. The stack itself is stored in the gym's unit.
+    private var cableStation: EquipmentLoad.Station? {
+        guard equipment == .cables, let profile = dependencies.gymProfileManager.activeProfile else { return nil }
+        return EquipmentLoad(profile: profile, unit: weightUnit).on(.cables, exercise: exerciseName)
+    }
+
     private var isInvalidCableWeight: Bool {
-        guard equipment == .cables, let weightValue = WeightConverter.parse(weight), weightValue > 0 else {
+        guard let station = cableStation, let weightValue = WeightConverter.parse(weight), weightValue > 0 else {
             return false
         }
-        let config = GymSettings.shared.cableConfig(for: exerciseName)
-        return !config.isValidWeight(weightValue)
+        return !station.isLoadable(weightValue)
     }
 
     private var currentWeightBreakdown: (pin: Int, freeWeight: Double)? {
-        guard equipment == .cables, let weightValue = WeightConverter.parse(weight), weightValue > 0 else {
+        guard let station = cableStation, let weightValue = WeightConverter.parse(weight), weightValue > 0,
+              case let .stack(pin, _, freeWeight)? = station.breakdown(of: weightValue) else {
             return nil
         }
-        let config = GymSettings.shared.cableConfig(for: exerciseName)
-        if let breakdown = config.weightBreakdown(for: weightValue) {
-            return (breakdown.pin, breakdown.freeWeight)
-        }
-        return nil
+        return (pin, freeWeight)
     }
 
     var body: some View {

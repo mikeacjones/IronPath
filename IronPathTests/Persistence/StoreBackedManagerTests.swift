@@ -81,6 +81,33 @@ final class StoreBackedManagerTests: XCTestCase {
         XCTAssertEqual(GymProfileManager(store: store, defaults: defaults).activeProfile?.selectedBarWeight, 35)
     }
 
+    /// Plans round through GymSettings. A gym with only 45s and 35s can load 2 x 35 a side
+    /// (185 on a 45 bar), which a heaviest-first fill misses, and cannot load more plates
+    /// than it owns.
+    func testGymSettingsRoundsToWhatThePlatesCanMake() {
+        let manager = GymProfileManager(store: TestStores.makeStore(), defaults: TestStores.makeDefaults())
+        let settings = GymSettings(profileManager: manager)
+        settings.selectedBarWeight = 45
+        settings.defaultAvailablePlates = [AvailablePlate(weight: 45, count: 1), AvailablePlate(weight: 35, count: 2)]
+
+        let valid = settings.validWeights(for: .barbell, exerciseName: nil)
+        XCTAssertEqual(valid, [45, 115, 135, 185, 205, 275])
+        XCTAssertEqual(settings.roundToValidWeight(180, for: .barbell, exerciseName: nil), 185)
+        XCTAssertEqual(settings.nextWeightUp(from: 205, for: .barbell, exerciseName: nil), 275)
+        XCTAssertEqual(settings.nextWeightUp(from: 275, for: .barbell, exerciseName: nil), 275)
+        XCTAssertEqual(settings.weightAtOrBelow(200, for: .barbell, exerciseName: nil), 185)
+        XCTAssertEqual(settings.weightAtOrBelow(10, for: .barbell, exerciseName: nil), 45)
+    }
+
+    func testGymSettingsLeavesUnlistedEquipmentUnrounded() {
+        let manager = GymProfileManager(store: TestStores.makeStore(), defaults: TestStores.makeDefaults())
+        let settings = GymSettings(profileManager: manager)
+
+        XCTAssertEqual(settings.validWeights(for: .kettlebells, exerciseName: nil), [])
+        XCTAssertEqual(settings.roundToValidWeight(37, for: .kettlebells, exerciseName: nil), 37)
+        XCTAssertEqual(settings.weightAtOrBelow(37, for: .bodyweightOnly, exerciseName: nil), 37)
+    }
+
     // MARK: - Custom exercises and preferences
 
     func testCustomExerciseDuplicateNamesAreRejected() throws {

@@ -133,6 +133,11 @@ struct GymProfile: Codable, Identifiable, Equatable {
         unit == .kilograms ? 20.0 : 45.0
     }
 
+    /// Bar and sled weights offered as one-tap choices, in `unit`.
+    static func barWeightPresets(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? [0, 10, 15, 20] : [0, 20, 35, 45]
+    }
+
     static func defaultDumbbellIncrement(for unit: WeightUnit) -> Double {
         unit == .kilograms ? 2.5 : 5.0
     }
@@ -624,49 +629,36 @@ final class GymSettings {
 
     // MARK: Valid weights
 
+    /// The active profile's equipment in the profile's own unit, which is the unit
+    /// plans and suggestions are built in.
+    private func station(for equipment: Equipment, exerciseName: String?) -> EquipmentLoad.Station {
+        EquipmentLoad(profile: profile, unit: profile.preferredWeightUnit)
+            .on(equipment, exercise: exerciseName)
+    }
+
     /// Loads achievable with the configured equipment. Empty means any value is allowed.
     func validWeights(for equipment: Equipment, exerciseName: String? = nil) -> [Double] {
-        switch equipment {
-        case .cables:
-            if let name = exerciseName {
-                return cableConfig(for: name).availableWeights
-            }
-            return defaultCableConfig.availableWeights
-        case .dumbbells:
-            if let specificDumbbells = availableDumbbells, !specificDumbbells.isEmpty {
-                return specificDumbbells.sorted()
-            }
-            guard dumbbellIncrement > 0, dumbbellMaxWeight >= dumbbellMinWeight else { return [] }
-            return stride(from: dumbbellMinWeight, through: dumbbellMaxWeight, by: dumbbellIncrement).map { $0 }
-        case .barbell, .squat, .trapBar, .smithMachine, .legPress:
-            let name = exerciseName ?? ""
-            let base = machineWeight(for: name, equipment: equipment)
-            let plates = availablePlates(for: name).map(\.weight).filter { $0 > 0 }
-            let smallest = plates.min() ?? (preferredWeightUnit == .kilograms ? 1.25 : 2.5)
-            let step = isSingleSided(for: name) ? smallest : smallest * 2
-            let ceiling = preferredWeightUnit == .kilograms ? 300.0 : 700.0
-            guard step > 0 else { return [] }
-            return stride(from: base, through: max(base, ceiling), by: step).map { $0 }
-        default:
-            return []
-        }
+        let station = station(for: equipment, exerciseName: exerciseName)
+        guard station.isConstrained else { return [] }
+        let ceiling = preferredWeightUnit == .kilograms ? 300.0 : 700.0
+        return station.weights(upTo: ceiling)
     }
 
     func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
-        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        guard !validWeights.isEmpty else { return weight }
-        return validWeights.min(by: { abs($0 - weight) < abs($1 - weight) }) ?? weight
+        station(for: equipment, exerciseName: exerciseName).nearest(to: weight)
     }
 
     func nextWeightUp(from weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
-        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        return validWeights.first { $0 > weight + 0.001 } ?? weight
+        station(for: equipment, exerciseName: exerciseName).next(above: weight) ?? weight
     }
 
-    /// Largest valid weight at or below the target.
+    /// Largest valid weight at or below the target; the lightest valid weight when the
+    /// target is below everything loadable.
     func weightAtOrBelow(_ weight: Double, for equipment: Equipment, exerciseName: String? = nil) -> Double {
-        let validWeights = validWeights(for: equipment, exerciseName: exerciseName)
-        guard !validWeights.isEmpty else { return weight }
-        return validWeights.last { $0 <= weight + 0.001 } ?? validWeights[0]
+        let station = station(for: equipment, exerciseName: exerciseName)
+        guard station.isConstrained else { return weight }
+        let nearest = station.nearest(to: weight)
+        if nearest <= weight + 0.001 { return nearest }
+        return station.next(below: weight) ?? station.nearest(to: 0)
     }
 }
