@@ -8,6 +8,7 @@ struct GymEquipmentSettingsView: View {
     @State private var settings = GymSettings.shared
     @State private var showingDefaultCableEditor = false
     @State private var showingDumbbellConfig = false
+    @State private var showingKettlebellConfig = false
 
     private var weightUnit: WeightUnit {
         dependencies.gymProfileManager.activeProfile?.preferredWeightUnit ?? .pounds
@@ -87,6 +88,32 @@ struct GymEquipmentSettingsView: View {
                     Text("Configure the dumbbell weights available at your gym. You can select specific weights or use a range.")
                 }
 
+                if dependencies.gymProfileManager.activeProfile?.availableEquipment.contains(.kettlebells) == true {
+                    Section {
+                        Button {
+                            showingKettlebellConfig = true
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("Configure Kettlebells")
+                                        .foregroundStyle(.primary)
+                                    Text(kettlebellSummary)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("kettlebell_settings_link")
+                    } header: {
+                        Label("Kettlebells", systemImage: "figure.strengthtraining.functional")
+                    } footer: {
+                        Text("Configure the kettlebell weights available at your gym. Without a list, a standard set is used.")
+                    }
+                }
+
                 Section {
                     Text("Plans and suggestions round to the weights you can actually load with this equipment.")
                         .font(.caption)
@@ -114,7 +141,17 @@ struct GymEquipmentSettingsView: View {
             .sheet(isPresented: $showingDumbbellConfig) {
                 DumbbellConfigurationView()
             }
+            .sheet(isPresented: $showingKettlebellConfig) {
+                KettlebellConfigurationView()
+            }
         }
+    }
+
+    private var kettlebellSummary: String {
+        let weights = KettlebellListEditor(configured: settings.availableKettlebells, unit: weightUnit).weights
+        let text = weights.map { formatWeight($0) }.joined(separator: ", ")
+        let prefix = settings.availableKettlebells?.isEmpty == false ? "" : "Standard: "
+        return "\(prefix)\(text) \(weightUnit.abbreviation)"
     }
 
     private var dumbbellSummary: String {

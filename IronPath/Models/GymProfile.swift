@@ -27,6 +27,10 @@ private let kStandardAvailablePlates: [AvailablePlate] = kStandardPlates.map { A
 private let kStandardKgPlates: [Double] = [25, 20, 15, 10, 5, 2.5, 1.25]
 private let kStandardKgAvailablePlates: [AvailablePlate] = kStandardKgPlates.map { AvailablePlate(weight: $0, count: 0) }
 
+// Standard kettlebell sets
+private let kStandardKettlebells: [Double] = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100]
+private let kStandardKgKettlebells: [Double] = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48]
+
 // MARK: - Gym Profile
 
 /// Represents a gym location with specific equipment and settings
@@ -51,6 +55,10 @@ struct GymProfile: Codable, Identifiable, Equatable {
     var dumbbellMinWeight: Double = 5.0
     var dumbbellMaxWeight: Double = 120.0
     var availableDumbbells: Set<Double>? = nil  // nil = use range mode, Set = use specific dumbbells
+
+    /// The kettlebell weights the gym has, in `preferredWeightUnit`. Nil or empty means none
+    /// are configured, and Equipment Load uses `standardKettlebells(for:)` instead.
+    var availableKettlebells: [Double]? = nil
 
     // Plate settings
     var defaultAvailablePlates: [AvailablePlate] = kStandardAvailablePlates
@@ -81,6 +89,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         dumbbellMinWeight: Double = 5.0,
         dumbbellMaxWeight: Double = 120.0,
         availableDumbbells: Set<Double>? = nil,
+        availableKettlebells: [Double]? = nil,
         defaultAvailablePlates: [AvailablePlate] = kStandardAvailablePlates,
         exercisePlateConfigs: [String: [AvailablePlate]] = [:],
         selectedBarWeight: Double = 45.0,
@@ -100,6 +109,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         self.dumbbellMinWeight = dumbbellMinWeight
         self.dumbbellMaxWeight = dumbbellMaxWeight
         self.availableDumbbells = availableDumbbells
+        self.availableKettlebells = availableKettlebells
         self.defaultAvailablePlates = defaultAvailablePlates
         self.exercisePlateConfigs = exercisePlateConfigs
         self.selectedBarWeight = selectedBarWeight
@@ -131,6 +141,16 @@ struct GymProfile: Codable, Identifiable, Equatable {
 
     static func defaultBarWeight(for unit: WeightUnit) -> Double {
         unit == .kilograms ? 20.0 : 45.0
+    }
+
+    /// The standard kettlebell set for a unit, used when a profile has none configured.
+    static func standardKettlebells(for unit: WeightUnit) -> [Double] {
+        unit == .kilograms ? kStandardKgKettlebells : kStandardKettlebells
+    }
+
+    /// The heaviest kettlebell a profile can be given.
+    static func kettlebellMaxWeight(for unit: WeightUnit) -> Double {
+        unit == .kilograms ? 200 : 440
     }
 
     /// Bar and sled weights offered as one-tap choices, in `unit`.
@@ -166,6 +186,15 @@ struct GymProfile: Codable, Identifiable, Equatable {
         availableDumbbells = availableDumbbells.map { dumbbells in
             let standard = GymSettings.standardDumbbells(for: targetUnit)
             return Set(dumbbells.map { Self.snap(WeightUnit.convert($0, from: sourceUnit, to: targetUnit), to: standard) })
+        }
+
+        availableKettlebells = availableKettlebells.map { weights in
+            // A list still equal to the source unit's standard set becomes the target unit's
+            // standard set, since 8 kg does not convert to a 17.5 lb kettlebell anyone sells.
+            if Set(weights) == Set(Self.standardKettlebells(for: sourceUnit)) {
+                return Self.standardKettlebells(for: targetUnit)
+            }
+            return Array(Set(weights.map { Self.convertEquipmentWeight($0, from: sourceUnit, to: targetUnit) })).sorted()
         }
 
         defaultAvailablePlates = Self.convertPlates(defaultAvailablePlates, from: sourceUnit, to: targetUnit)
@@ -239,6 +268,7 @@ struct GymProfile: Codable, Identifiable, Equatable {
         dumbbellMinWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMinWeight) ?? Self.defaultDumbbellMinWeight(for: unit)
         dumbbellMaxWeight = try container.decodeIfPresent(Double.self, forKey: .dumbbellMaxWeight) ?? Self.defaultDumbbellMaxWeight(for: unit)
         availableDumbbells = try container.decodeIfPresent(Set<Double>.self, forKey: .availableDumbbells)
+        availableKettlebells = try? container.decodeIfPresent([Double].self, forKey: .availableKettlebells)
 
         // Migration: Try new format first, fall back to old format [Double]
         do {
@@ -482,6 +512,11 @@ final class GymSettings {
     var availableDumbbells: Set<Double>? {
         get { profile.availableDumbbells }
         set { update { $0.availableDumbbells = newValue } }
+    }
+
+    var availableKettlebells: [Double]? {
+        get { profile.availableKettlebells }
+        set { update { $0.availableKettlebells = newValue } }
     }
 
     var exercisePlateConfigs: [String: [AvailablePlate]] {

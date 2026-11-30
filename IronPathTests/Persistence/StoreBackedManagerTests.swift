@@ -103,8 +103,8 @@ final class StoreBackedManagerTests: XCTestCase {
         let manager = GymProfileManager(store: TestStores.makeStore(), defaults: TestStores.makeDefaults())
         let settings = GymSettings(profileManager: manager)
 
-        XCTAssertEqual(settings.validWeights(for: .kettlebells, exerciseName: nil), [])
-        XCTAssertEqual(settings.roundToValidWeight(37, for: .kettlebells, exerciseName: nil), 37)
+        XCTAssertEqual(settings.validWeights(for: .resistanceBands, exerciseName: nil), [])
+        XCTAssertEqual(settings.roundToValidWeight(37, for: .resistanceBands, exerciseName: nil), 37)
         XCTAssertEqual(settings.weightAtOrBelow(37, for: .bodyweightOnly, exerciseName: nil), 37)
     }
 

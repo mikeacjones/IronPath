@@ -137,7 +137,7 @@ struct EquipmentLoad: Sendable {
     func on(_ equipment: Equipment, exercise: String? = nil) -> Station {
         let native = profile.preferredWeightUnit
         let rule: (any LoadingRule)?
-        let nativeUnit = native
+        var nativeUnit = native
         var base: Double?
 
         switch equipment {
@@ -164,8 +164,15 @@ struct EquipmentLoad: Sendable {
             }
 
         case .kettlebells:
-            // A Gym Profile has no kettlebell list yet, so any weight is accepted.
-            rule = nil
+            if let configured = profile.availableKettlebells, !configured.isEmpty {
+                // The profile's own list, in the profile's unit like dumbbells.
+                rule = FixedSetRule(weights: configured)
+            } else {
+                // Nothing configured (nil or empty): the built-in standard set in the unit
+                // in effect, used as it is rather than converted.
+                nativeUnit = unit
+                rule = FixedSetRule(weights: GymProfile.standardKettlebells(for: unit))
+            }
 
         default:
             rule = nil

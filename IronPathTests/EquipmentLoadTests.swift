@@ -320,11 +320,21 @@ struct EquipmentLoadTests {
     }
 
     @Test
-    func kettlebellsAcceptAnyWeightUntilAProfileListsThem() {
-        let station = load(makeProfile()).on(.kettlebells)
-        #expect(!station.isConstrained)
-        #expect(station.isLoadable(36))
-        #expect(station.nearest(to: 36) == 36)
+    func kettlebellsUseABuiltInStandardSetInTheUnitInEffect() {
+        let pounds = load(makeProfile()).on(.kettlebells)
+        #expect(pounds.isConstrained)
+        #expect(pounds.nearest(to: 22) == 20)
+        #expect(pounds.nearest(to: 65) == 60)
+        #expect(pounds.isLoadable(35))
+        #expect(!pounds.isLoadable(36))
+
+        let kilograms = load(makeProfile(unit: .kilograms)).on(.kettlebells)
+        #expect(kilograms.nearest(to: 17) == 16)
+        #expect(kilograms.nearest(to: 18) == 16)
+        #expect(kilograms.nearest(to: 19) == 20)
+
+        // Used as they are in the unit in effect, not converted from the profile's unit.
+        #expect(load(makeProfile(unit: .pounds), unit: .kilograms).on(.kettlebells).isLoadable(16))
     }
 
     @Test

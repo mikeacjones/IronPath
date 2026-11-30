@@ -12,7 +12,7 @@
 | `ExerciseGroup.swift` | Supersets, circuits, giant sets grouping | Implementing grouped exercises |
 | `AdvancedSetTypes.swift` | Drop sets, rest-pause, warmup set configs | Adding advanced set features |
 | `CableMachineConfig.swift` | Cable machine weight stack settings | Cable calculator, equipment config |
-| `EquipmentLoad/` | `EquipmentLoad` and its `LoadingRule`s: which weights a gym's plates, stacks and dumbbells can make, how a weight is made up, in the unit a screen shows | Rounding a weight, plate or cable breakdowns, any place a workout's unit can differ from the gym's |
+| `EquipmentLoad/` | `EquipmentLoad` and its `LoadingRule`s: which weights a gym's plates, stacks, dumbbells and kettlebells can make; `KettlebellListEditor` validates edits to the kettlebell list, how a weight is made up, in the unit a screen shows | Rounding a weight, plate or cable breakdowns, any place a workout's unit can differ from the gym's |
 | `CustomEquipment.swift` | User-defined equipment types | Custom equipment feature |
 | `ExercisePreference.swift` | Per-exercise user preferences | Exercise customization |
 | `ExerciseSimilarity.swift` | Exercise similarity scoring model | Exercise replacement logic |

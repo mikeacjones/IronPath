@@ -11,3 +11,4 @@
 | `GymEquipmentSettingsView.swift` | Equipment settings | Gym equipment config |
 | `CableEquipmentViews.swift` | Cable machine config | Cable equipment UI |
 | `DumbbellConfigurationView.swift` | Dumbbell availability | Dumbbell range config |
+| `KettlebellConfigurationView.swift` | Kettlebell weights for the active gym; rules live in `Models/EquipmentLoad/KettlebellListEditor.swift` | Kettlebell list editing |
