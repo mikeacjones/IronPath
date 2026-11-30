@@ -6,9 +6,10 @@ import XCTest
 /// and starts empty each time. `seeded` adds a profile and plan (and optionally a
 /// week of history) so a test can start past onboarding.
 extension XCUIApplication {
-    static func ironPath(seeded: Bool = true, history: Bool = false) -> XCUIApplication {
+    /// `locale` sets number formatting only; the interface stays in English.
+    static func ironPath(seeded: Bool = true, history: Bool = false, locale: String = "en_US") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-uiTesting", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-uiTesting", "-AppleLanguages", "(en)", "-AppleLocale", locale]
         if seeded { app.launchArguments.append("-seedOnboarded") }
         if seeded && history { app.launchArguments.append("-seedHistory") }
         return app
@@ -23,8 +24,8 @@ extension XCUIApplication {
     }
 
     /// Launches seeded past onboarding and waits for the tab bar.
-    static func launchSeeded(history: Bool = false, file: StaticString = #filePath, line: UInt = #line) -> XCUIApplication {
-        let app = XCUIApplication.ironPath(seeded: true, history: history)
+    static func launchSeeded(history: Bool = false, locale: String = "en_US", file: StaticString = #filePath, line: UInt = #line) -> XCUIApplication {
+        let app = XCUIApplication.ironPath(seeded: true, history: history, locale: locale)
         app.launch()
         app.dismissNotificationPromptIfShown()
         XCTAssertTrue(app.tabBars.buttons["Workout"].waitForExistence(timeout: 10), file: file, line: line)

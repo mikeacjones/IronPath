@@ -148,7 +148,7 @@ struct AvailablePlatesEditor: View {
     }
 
     private func addPlate() {
-        guard let weight = Double(newPlateWeight), weight > 0 else { return }
+        guard let weight = WeightConverter.parse(newPlateWeight), weight > 0 else { return }
 
         let count = Int(newPlateCount) ?? 0
 

@@ -134,7 +134,7 @@ struct FreeWeightsEditor: View {
                     .frame(width: 20)
 
                 Button("Add") {
-                    if let weight = Double(newWeight), weight > 0 {
+                    if let weight = WeightConverter.parse(newWeight), weight > 0 {
                         // Check if this weight already exists
                         if let existingIndex = freeWeights.firstIndex(where: { $0.weight == weight }) {
                             // Add to existing count
@@ -149,7 +149,7 @@ struct FreeWeightsEditor: View {
                         newCount = 1
                     }
                 }
-                .disabled(Double(newWeight) == nil || (Double(newWeight) ?? 0) <= 0)
+                .disabled((WeightConverter.parse(newWeight) ?? 0) <= 0)
             }
         }
     }
