@@ -127,6 +127,33 @@ bd prime                # Refresh Beads context
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
 <!-- END BEADS CODEX SETUP -->
 
+## Build & Test
+
+Xcode project `IronPath.xcodeproj`, schemes `IronPath` (iPhone app, unit and UI tests) and `IronPathWatch`. Sources are in file-system-synchronised groups: a new file in a target's folder is picked up without editing the project.
+
+```bash
+# Everything: unit tests (XCTest and Swift Testing) and UI tests. Keep parallel testing off.
+xcodebuild test -project IronPath.xcodeproj -scheme IronPath \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
+
+# Unit tests only, or one UI test class
+xcodebuild test ... -only-testing:IronPathTests
+xcodebuild test ... -only-testing:IronPathUITests/EquipmentLoadUITests
+```
+
+UI tests launch with `-uiTesting`, which gives the app throwaway storage that starts empty on every launch; `-seedOnboarded` and `-seedHistory` start past onboarding. Use `XCUIApplication.launchSeeded()` and the other steps in `IronPathUITests/UITestHelpers.swift`. `GlassTourUITests` attaches a screenshot of every screen; export them with `xcrun xcresulttool export attachments`.
+
+## Architecture Overview
+
+SwiftUI app with `@Observable` view models. `IronPath/Training/` builds plans and workouts from fixed rules; there is no AI service. `IronPath/Persistence/` stores every value as its own SwiftData record synced through CloudKit (see `docs/adr/0002`). `IronPath/Models/EquipmentLoad/` answers which weights a gym can load, in the unit a screen shows. `Shared/` and `IronPathWatch/` hold the watch app. Each directory has a `CLAUDE.md` index of its files.
+
+## Conventions & Patterns
+
+- Use the words in `GLOSSARY.md`.
+- A workout keeps the unit it was created in. Anything that compares a workout's weight with a Gym Profile's equipment goes through `EquipmentLoad`.
+- Style custom surfaces with `IronPath/Views/Components/SurfaceStyles.swift`: content cards on the shared fills, Liquid Glass only for controls that float over content.
+- A change to a screen is checked in the simulator, not only by building.
+
 ## Agent skills
 
 ### Issue tracker
