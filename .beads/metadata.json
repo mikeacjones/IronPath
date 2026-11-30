@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "IronPath",
+  "project_id": "7ff17c51-17b8-4e12-a4d3-455dfc78d1eb"
+}
