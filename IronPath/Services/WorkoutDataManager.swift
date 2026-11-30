@@ -75,11 +75,6 @@ final class WorkoutDataManager {
         history.removeAll { ids.contains($0.id) }
     }
 
-    func clearHistory() {
-        store.deleteAll(.workout)
-        history = []
-    }
-
     private func insertSorted(_ workout: Workout) {
         let index = history.firstIndex { Workout.chronologicalOrder(workout, $0) } ?? history.endIndex
         history.insert(workout, at: index)

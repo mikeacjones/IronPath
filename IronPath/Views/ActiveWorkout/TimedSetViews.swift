@@ -168,25 +168,6 @@ struct TimedSetRow: View {
         }
     }
 
-    func completeSet(withDuration duration: TimeInterval) {
-        var updatedSet = set
-        updatedSet.timedSetConfig?.actualDuration = duration
-        updatedSet.completedAt = Date()
-        onUpdate(updatedSet)
-
-        // Start rest timer if applicable
-        if isLiveWorkout && !suppressRestTimer && !isLastSet {
-            dependencies.restTimerManager.startTimer(
-                duration: set.restPeriod,
-                exerciseName: exerciseName,
-                setNumber: set.setNumber
-            )
-        }
-
-        // Call completion callback
-        onSetCompleted?()
-    }
-
     private func formatWeight(_ weight: Double) -> String {
         WeightConverter.format(weight, unit: weightUnit, includeUnit: false, usesGrouping: false)
     }

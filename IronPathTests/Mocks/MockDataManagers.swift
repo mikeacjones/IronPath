@@ -43,11 +43,6 @@ final class MockWorkoutDataManager: WorkoutDataManaging {
         )
     }
 
-    func clearHistory() {
-        workoutHistory.removeAll()
-        savedWorkouts.removeAll()
-    }
-
     func exportHistoryAsJSON() -> Data? {
         return try? JSONEncoder().encode(workoutHistory)
     }
@@ -258,112 +253,5 @@ final class MockExerciseSimilarityService: ExerciseSimilarityServicing {
 
     func getSimilarExercises(for exercise: Exercise, limit: Int) -> [ExerciseSimilarity] {
         return Array(similarExercises.prefix(limit))
-    }
-}
-
-// MARK: - Mock Exercise Preference Manager
-
-@MainActor
-final class MockExercisePreferenceManager: ExercisePreferenceManaging {
-    var preferences: [String: ExerciseSuggestionPreference] = [:]
-
-    func getPreference(for exerciseName: String) -> ExerciseSuggestionPreference {
-        return preferences[exerciseName] ?? .normal
-    }
-
-    func setPreference(_ preference: ExerciseSuggestionPreference, for exerciseName: String) {
-        preferences[exerciseName] = preference
-    }
-
-    func isExerciseBlocked(_ exerciseName: String) -> Bool {
-        return preferences[exerciseName] == .doNotSuggest
-    }
-
-    func getAllCustomPreferences() -> [ExercisePreferenceEntry] {
-        return preferences.map {
-            ExercisePreferenceEntry(exerciseName: $0.key, preference: $0.value)
-        }
-    }
-}
-
-// MARK: - Mock App Settings
-
-@MainActor
-final class MockAppSettings: AppSettingsProviding {
-    var showYouTubeVideos = true
-    var showFormTips = true
-    var showWorkoutSummary = true
-}
-
-// MARK: - Mock Gym Settings
-
-@MainActor
-final class MockGymSettings: GymSettingsProviding {
-    var preferredWeightUnit: WeightUnit = .pounds
-    var cableMachineConfigs: [String: CableMachineConfig] { cableConfigs }
-    var cableConfigs: [String: CableMachineConfig] = [:]
-    var defaultConfig: CableMachineConfig = .defaultConfig
-    var defaultAvailablePlates: [AvailablePlate] = [
-        AvailablePlate(weight: 45, count: 0),
-        AvailablePlate(weight: 35, count: 0),
-        AvailablePlate(weight: 25, count: 0),
-        AvailablePlate(weight: 10, count: 0),
-        AvailablePlate(weight: 5, count: 0),
-        AvailablePlate(weight: 2.5, count: 0),
-    ]
-    var exercisePlateConfigs: [String: [AvailablePlate]] = [:]
-
-    func cableConfig(for exerciseName: String) -> CableMachineConfig {
-        return cableConfigs[exerciseName] ?? defaultConfig
-    }
-
-    func setCableConfig(_ config: CableMachineConfig, for exerciseName: String) {
-        cableConfigs[exerciseName] = config
-    }
-
-    func availablePlates(for exerciseName: String) -> [AvailablePlate] {
-        exercisePlateConfigs[exerciseName] ?? defaultAvailablePlates
-    }
-
-    func setAvailablePlates(_ plates: [AvailablePlate], for exerciseName: String) {
-        exercisePlateConfigs[exerciseName] = plates
-    }
-
-    func hasCustomPlateConfig(for exerciseName: String) -> Bool {
-        exercisePlateConfigs[exerciseName] != nil
-    }
-
-    func resetPlateConfig(for exerciseName: String) {
-        exercisePlateConfigs.removeValue(forKey: exerciseName)
-    }
-
-    func roundToValidWeight(_ weight: Double, for equipment: Equipment, exerciseName: String?) -> Double {
-        switch equipment {
-        case .dumbbells:
-            return (weight / 5).rounded() * 5
-        case .cables:
-            return (weight / 2.5).rounded() * 2.5
-        default:
-            return weight
-        }
-    }
-
-    func validWeights(for equipment: Equipment, exerciseName: String?) -> [Double] {
-        switch equipment {
-        case .dumbbells:
-            return stride(from: 5, through: 100, by: 5).map { Double($0) }
-        case .cables:
-            return defaultConfig.availableWeights
-        default:
-            return []
-        }
-    }
-
-    func machineWeight(for exerciseName: String, equipment: Equipment) -> Double {
-        return 45.0
-    }
-
-    func isSingleSided(for exerciseName: String) -> Bool {
-        return false
     }
 }
