@@ -8,6 +8,11 @@ import Security
 ///
 /// Imports are unions by ID, so running against data that partially exists is safe. Legacy
 /// values are left in place as a backup.
+///
+/// A new install can read the legacy data before sync has delivered the records that
+/// replaced it. Every imported record is therefore stamped `legacyAge`, the oldest
+/// possible modification date, so the synced record wins when it arrives. Deletions are
+/// not remembered: a legacy value deleted after migration comes back on a new install.
 @MainActor
 enum LegacyDataMigrator {
     private static let localMigrationKey = "legacyMigration.local.v1"
@@ -38,6 +43,9 @@ enum LegacyDataMigrator {
 
     static let userProfileDocumentID = StableUUID.make(namespace: "singleton", key: "userProfile")
 
+    /// Modification date given to imported legacy records; see the type comment.
+    static let legacyAge = Date.distantPast
+
     /// Synchronous import of on-device legacy data. Must run before any store-backed manager is created.
     static func migrateLocalDataIfNeeded(
         store: DocumentStore,
@@ -56,14 +64,18 @@ enum LegacyDataMigrator {
 
         if let data = legacyDefaults.data(forKey: LegacyKey.gymProfiles),
            let profiles = try? decoder.decode(LossyArray<GymProfile>.self, from: data) {
-            let inserted = store.insertMissing(profiles.elements.map { ($0, $0.id, Date()) }, kind: .gymProfile)
+            let inserted = store.insertMissing(profiles.elements.map { ($0, $0.id, Date()) }, kind: .gymProfile, modifiedAt: legacyAge)
             AppLogger.persistence.info("Migrated \(inserted) gym profiles (\(profiles.failedCount) unreadable)")
         }
 
         if !store.contains(.userProfile, id: userProfileDocumentID) {
             let candidates = [kvStore?.data(forKey: LegacyKey.cloudUserProfile), legacyDefaults.data(forKey: LegacyKey.userProfile)]
             if let profile = candidates.compactMap({ $0 }).lazy.compactMap({ try? decoder.decode(UserProfile.self, from: $0) }).first {
-                store.upsert(profile, kind: .userProfile, id: userProfileDocumentID, sortDate: profile.createdAt)
+                store.insertMissing(
+                    [(profile, userProfileDocumentID, profile.createdAt)],
+                    kind: .userProfile,
+                    modifiedAt: legacyAge
+                )
             }
         }
 
@@ -86,12 +98,12 @@ enum LegacyDataMigrator {
                 custom.isCustom = true
                 return (custom, custom.id, Date())
             }
-            store.insertMissing(items, kind: .customExercise)
+            store.insertMissing(items, kind: .customExercise, modifiedAt: legacyAge)
         }
 
         if let data = legacyDefaults.data(forKey: LegacyKey.customEquipment),
            let equipment = try? decoder.decode(LossyArray<CustomEquipment>.self, from: data) {
-            store.insertMissing(equipment.elements.map { ($0, $0.id, $0.createdAt) }, kind: .customEquipment)
+            store.insertMissing(equipment.elements.map { ($0, $0.id, $0.createdAt) }, kind: .customEquipment, modifiedAt: legacyAge)
         }
 
         let preferenceData = kvStore?.data(forKey: LegacyKey.exercisePreferences)
@@ -101,7 +113,7 @@ enum LegacyDataMigrator {
             let items = entries.elements
                 .filter { $0.preference != .normal }
                 .map { ($0, ExercisePreferenceManager.documentID(for: $0.exerciseName), $0.updatedAt) }
-            store.insertMissing(items, kind: .exercisePreference)
+            store.insertMissing(items, kind: .exercisePreference, modifiedAt: legacyAge)
         }
 
         removeAIArtifacts(legacyDefaults: legacyDefaults, kvStore: kvStore)
@@ -126,7 +138,7 @@ enum LegacyDataMigrator {
             }
             if let data = try await fetchLegacyBlob(named: "gym_settings_v1", from: database),
                let profiles = try? decoder.decode(LossyArray<GymProfile>.self, from: data) {
-                changed = store.insertMissing(profiles.elements.map { ($0, $0.id, Date()) }, kind: .gymProfile) > 0 || changed
+                changed = store.insertMissing(profiles.elements.map { ($0, $0.id, Date()) }, kind: .gymProfile, modifiedAt: legacyAge) > 0 || changed
             }
             defaults.set(true, forKey: cloudMigrationKey)
             if changed {
@@ -146,7 +158,7 @@ enum LegacyDataMigrator {
             return 0
         }
         let workouts = decoded.elements.map(normalizeExerciseIDs)
-        let inserted = store.insertMissing(workouts.map { ($0, $0.id, $0.historyDate) }, kind: .workout)
+        let inserted = store.insertMissing(workouts.map { ($0, $0.id, $0.historyDate) }, kind: .workout, modifiedAt: legacyAge)
         AppLogger.persistence.info("Migrated \(inserted) workouts (\(decoded.failedCount) unreadable)")
         return inserted
     }

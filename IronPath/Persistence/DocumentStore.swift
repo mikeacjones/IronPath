@@ -91,13 +91,27 @@ final class DocumentStore {
     }
 
     /// Inserts many values in a single save. Existing IDs are left unchanged.
+    ///
+    /// `modifiedAt` is the age the new records claim. When sync later delivers another
+    /// record with the same ID, the newer `modifiedAt` wins, so an import of old data
+    /// passes `.distantPast` to lose to anything written since.
     @discardableResult
-    func insertMissing<T: Encodable>(_ values: [(value: T, id: UUID, sortDate: Date)], kind: DocumentKind) -> Int {
+    func insertMissing<T: Encodable>(
+        _ values: [(value: T, id: UUID, sortDate: Date)],
+        kind: DocumentKind,
+        modifiedAt: Date = Date()
+    ) -> Int {
         let existingIDs = Set(records(of: kind).map(\.documentID))
         var inserted = 0
         for item in values where !existingIDs.contains(item.id) {
             guard let payload = try? encoder.encode(item.value) else { continue }
-            context.insert(StoredDocument(documentID: item.id, kind: kind, payload: payload, sortDate: item.sortDate))
+            context.insert(StoredDocument(
+                documentID: item.id,
+                kind: kind,
+                payload: payload,
+                sortDate: item.sortDate,
+                modifiedAt: modifiedAt
+            ))
             inserted += 1
         }
         if inserted > 0 { save() }
