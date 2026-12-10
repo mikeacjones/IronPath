@@ -56,8 +56,8 @@ struct WorkoutHistoryDetailView: View {
             }
         }
         .sheet(isPresented: $viewModel.showingEditSheet) {
-            EditHistoricalWorkoutView(workout: viewModel.workout) { updatedWorkout in
-                viewModel.updateWorkout(updatedWorkout)
+            HistoricalWorkoutEditorView(workout: viewModel.workout) { updatedWorkout in
+                viewModel.applyEditedWorkout(updatedWorkout)
             }
         }
         .alert("Delete Workout?", isPresented: $viewModel.showingDeleteConfirmation) {

@@ -185,8 +185,13 @@ final class HistoryDetailViewModel {
 
     /// Update the workout after editing
     func updateWorkout(_ updatedWorkout: Workout) {
-        workout = updatedWorkout
         workoutDataManager.updateWorkout(updatedWorkout)
+        applyEditedWorkout(updatedWorkout)
+    }
+
+    /// Reflect an edited workout that has already been persisted by the editor
+    func applyEditedWorkout(_ updatedWorkout: Workout) {
+        workout = updatedWorkout
         onUpdate?(updatedWorkout)
     }
 
