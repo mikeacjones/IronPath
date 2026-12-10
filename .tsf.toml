@@ -21,6 +21,11 @@ paired = false
 boot = true
 
 [[checks]]
+name = "watch-build"
+tier = "simulator"
+cmd = "xcodebuild build -project IronPath.xcodeproj -scheme IronPathWatch -destination 'generic/platform=watchOS Simulator' -quiet"
+
+[[checks]]
 name = "unit-and-ui-tests"
 tier = "simulator"
 cmd = "xcodebuild test -project IronPath.xcodeproj -scheme IronPath -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO"
