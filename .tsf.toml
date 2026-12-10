@@ -1,0 +1,33 @@
+version = 1
+
+[runner]
+pool = "macos-xcode"
+timeout_minutes = 35
+caches = ["swiftpm"]
+
+[git]
+base_branch = "main"
+branch_prefix = "tsf/"
+
+[preflight]
+require_bins = ["xcodebuild", "xcrun"]
+commands = ["xcodebuild -version"]
+
+[[simulator.devices]]
+name = "iPhone 18 Pro"
+device_type = "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+runtime = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+paired = false
+boot = true
+
+[[checks]]
+name = "unit-and-ui-tests"
+tier = "simulator"
+cmd = "xcodebuild test -project IronPath.xcodeproj -scheme IronPath -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO"
+
+[evidence]
+require_pr_screenshots_on_globs = ["**/*View.swift", "IronPathUITests/**"]
+max_screenshots = 5
+
+[triage]
+flaky_reruns = 1
