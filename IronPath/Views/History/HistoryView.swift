@@ -60,7 +60,7 @@ struct HistoryView: View {
                 )
             }
             .sheet(isPresented: $viewModel.showingAddWorkout) {
-                AddHistoricalWorkoutView {
+                HistoricalWorkoutEditorView { _ in
                     viewModel.loadWorkouts()
                 }
             }

@@ -9,3 +9,4 @@
 | `ExerciseDetailViewModel.swift` | Exercise editing in sheet | Set editing, exercise config |
 | `ExerciseReplacementViewModel.swift` | Exercise swap logic | Exercise replacement feature |
 | `HistoryViewModel.swift` | History view logic | History display, filtering |
+| `HistoricalWorkoutEditorViewModel.swift` | Add/edit past workout state and persistence | Manual history entry and editing |
